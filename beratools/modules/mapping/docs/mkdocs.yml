@@ -1,0 +1,30 @@
+# The Mapping module's docs site. Shared settings are in docs/base.yml at the repo root.
+# Build with `zensical`, not `mkdocs`.
+INHERIT: ../../../../docs/base.yml
+
+site_name: BERA Tools Mapping
+site_url: https://beratool.github.io/beratools/mapping/
+edit_uri: edit/main/beratools/modules/mapping/docs/files/
+
+nav:
+  - Home: index.md
+  - User Guide:
+    - user/check_seed_line.md
+    - user/vertex_optimization.md
+    - user/centerline.md
+    - user/smooth_centerline.md
+    - user/canopy_footprint_abs.md
+    - user/canopy_footprint_rel.md
+    - user/ground_footprint.md
+    - user/footprint_plots.md
+  - Technical Guide:
+    - technical/algorithms/check_seed_line.md
+    - technical/algorithms/vertex_optimization.md
+    - technical/algorithms/centerline.md
+    - technical/algorithms/smooth_centerline.md
+    - technical/algorithms/canopy_footprint_absolute.md
+    - technical/algorithms/canopy_footprint_relative.md
+    - technical/algorithms/ground_footprint.md
+    - technical/algorithms/footprint_plots.md
+  - API Reference: api.md
+  - BERA Tools Guide: https://beratool.github.io/beratools/

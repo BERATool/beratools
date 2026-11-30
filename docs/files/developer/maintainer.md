@@ -12,7 +12,7 @@ to ensure a smooth and secure development process.
 
 ## Protect Branches
 
-branch protection rules help us enforce certain workflows in our repository. We can use them to:
+Branch protection rules help us enforce certain workflows in our repository. We can use them to:
 
 - Apply protection to main branch
 - Require pull requests before merging
@@ -27,30 +27,32 @@ branch protection rules help us enforce certain workflows in our repository. We 
 GitHub Actions allow you to automate workflows directly in our repository.
 BERA Tools uses GitHub Actions for CI/CD pipelines, including:
 
+For the steps of a release, see [Making a release](publishing.md#making-a-release).
+
 Here is a summary of the actions defined in all workflow files in `.github/workflows`, grouped by trigger type:
 
-### Push to main
+### Docs
 
-- __mkdocs-gh-pages.yml__
-    - Summary: Zensical validation and deployment workflow for documentation inputs.
-    - Trigger: On pull requests and pushes to `main` affecting documentation, its dependencies, or the workflow.
-    - Builds with Zensical and deploys the generated artifact to GitHub Pages on pushes.
-    - Builds once per run; only the deployment job has Pages write and OIDC permissions. Pixi configuration changes also trigger a rebuild.
-
+- __docs.yml__
+    - Summary: builds every docs site (the frame site and one per module) with Zensical in strict mode, and in `BERATool/beratools` deploys them as one GitHub Pages site, with each module's site under `/<module>/`.
+    - Trigger: On pull requests to `main` affecting the docs, the code (the API pages are built from it), the Pixi configuration or the workflow; on pushes to `main` in `BERATool/beratools`; also by hand.
+    - Deploys only in `BERATool/beratools` (see [Documentation](documentation.md#deployment)).
+  
 ### Automatic integration tests
 
 - __python-integration-tests.yml__
     - Summary: Workflow integration tests using Pixi and pytest.
     - Trigger: On pushes to `main` and qualifying pull requests targeting `main` when application, test, Pixi/project configuration, or workflow files change.
-    - Runs `tests/test_workflow.py` in the Pixi-managed Python 3.12 environment with terminal coverage reporting.
+    - Runs `beratools/modules/mapping/tests/test_workflow.py` in the Pixi-managed Python 3.12 environment with terminal coverage reporting.
     - Tests the push commit or PR test-merge commit using the Pixi setup action.
+    - Then installs the system GDAL/GEOS/PROJ/udunits libraries and runs `beratools/modules/pc2products/tests/test_r_environment.py` (which installs the R packages into the pixi R) and `beratools/modules/pc2products/tests/test_r_workflow.py` for the PC2Products tools. The timeout is 60 minutes to leave room for the R packages.
 
 ### Manual (workflow_dispatch)
 
 - __python-compatibility-tests.yml__
     - Summary: Manual Python compatibility grid using tox inside micromamba environments with conda-forge GDAL.
     - Trigger: Manually triggered via `workflow_dispatch`.
-    - Runs `tests/test_workflow.py` through tox under Python 3.12, 3.13, and 3.14 without relying on Ubuntu apt GDAL.
+    - Runs `beratools/modules/mapping/tests/test_workflow.py` through tox under Python 3.12, 3.13, and 3.14 without relying on Ubuntu apt GDAL.
     - Installs Python graph bindings as `python-igraph` before the project's `--no-deps` installation. Run this matrix before releases or after dependency changes.
 
 - __build-win-installer.yml__

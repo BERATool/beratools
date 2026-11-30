@@ -41,16 +41,15 @@ atexit.register(shutil.rmtree, _TEST_HOME, ignore_errors=True)
 # (to "windows", say) to watch them on screen. It must be set before the QApplication is made.
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from beratools.gui.bt_data import BTData
-from beratools.gui.bt_gui_main import MainWindow
-from beratools.gui.tool_widgets import (
+from beratools.gui.bt_data import BTData  # noqa: E402
+from beratools.gui.bt_gui_main import MainWindow  # noqa: E402
+from beratools.gui.tool_widgets import (  # noqa: E402
     BooleanInput,
     FileSelector,
     NumericInput,
     OptionsInput,
     ToolWidgets,
 )
-
 
 SIGNAL_TIMEOUT = 2000
 
@@ -99,7 +98,7 @@ def patched_layers():
 
 @pytest.fixture(scope="session")
 def testdata_dir():
-    return Path(__file__).resolve().parents[1] / "data"
+    return Path(__file__).resolve().parents[2] / "beratools" / "modules" / "mapping" / "tests" / "data"
 
 
 @pytest.fixture
@@ -220,18 +219,3 @@ def make_numeric_input(qtbot):
         return w
 
     return _make
-
-
-# ---------------------------------------------------------------------------
-# Tool names list (from beratools.json)
-# ---------------------------------------------------------------------------
-
-ALL_TOOL_NAMES = [
-    "Check Seed Lines",
-    "Vertex Optimization",
-    "Centerline",
-    "Canopy Footprint (Absolute Threshold)",
-    "Canopy Footprint (Relative Threshold)",
-    "Ground Footprint",
-    "Feature Buffer",
-]

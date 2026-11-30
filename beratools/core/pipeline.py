@@ -12,11 +12,11 @@ Description:
     saved as JSON and run one after another. A step's input can be linked to an earlier step's
     output, so the pipeline can be rerun on other data by changing only the first step's input.
 
-    Which inputs can be linked to which outputs comes from beratools.json, so a new tool takes part
-    in pipelines without changes here:
+    Which inputs can be linked to which outputs comes from the modules' tools.json files, so a new
+    tool takes part in pipelines without changes here:
       - an input parameter with "accepts": "<kind>" can be linked;
       - an output parameter with "produces": {"<kind>": [patterns]} provides that kind. An empty
-        list means the output itself (e.g. a vector file|layer); otherwise the first
+        list means the output folder itself (e.g. a folder of point clouds); otherwise the first
         pattern that matches files in the output folder is used, newest file first.
 
 Usage:
@@ -33,21 +33,15 @@ import time
 import uuid
 from pathlib import Path
 
+from beratools.core.registry import get_registry, tool_script
+
 PIPELINE_FORMAT = 2
-TOOLS_DIR = Path(__file__).resolve().parents[1] / "tools"
-TOOLS_JSON = Path(__file__).resolve().parents[1] / "gui" / "assets" / "beratools.json"
 PACKAGE_ROOT = Path(__file__).resolve().parents[2]
 
 
 @functools.lru_cache(maxsize=None)
 def _tool_params():
-    with open(TOOLS_JSON, "r") as tool_json_file:
-        bera_tools = json.load(tool_json_file)
-    return {
-        tool["tool_api"]: tool.get("parameters", [])
-        for toolbox in bera_tools["toolbox"]
-        for tool in toolbox["tools"]
-    }
+    return {tool_api: tool.get("parameters", []) for tool_api, tool in get_registry().by_api().items()}
 
 
 def linkable_inputs(tool_api):
@@ -96,7 +90,8 @@ def default_links(steps, tool_api):
 
 
 def relink(steps):
-    """Reset every step's links to the defaults for its place in the list.
+    """
+    Reset every step's links to the defaults for its place in the list.
 
     Called after adding, moving or removing a step.
     """
@@ -118,9 +113,13 @@ def validate_pipeline(steps):
             elif i is None:
                 errors.append(f"Step {n}: the step '{variable}' reads from no longer exists.")
             elif i >= n - 1:
-                errors.append(f"Step {n}: '{variable}' reads the output of step {i + 1}, which runs after it.")
+                errors.append(
+                    f"Step {n}: '{variable}' reads the output of step {i + 1}, which runs after it."
+                )
             elif accepts[variable] not in produced_kinds(steps[i]["tool_api"]):
-                errors.append(f"Step {n}: step {i + 1} doesn't produce the {accepts[variable]} that '{variable}' needs.")
+                errors.append(
+                    f"Step {n}: step {i + 1} doesn't produce the {accepts[variable]} that '{variable}' needs."
+                )
             else:
                 out_variable, _ = produced_kinds(steps[i]["tool_api"])[accepts[variable]]
                 if not steps[i]["args"].get(out_variable):
@@ -129,7 +128,8 @@ def validate_pipeline(steps):
 
 
 def missing_inputs(steps):
-    """Return a problem for each input file or folder a step reads that doesn't exist.
+    """
+    Return a problem for each input file or folder a step reads that doesn't exist.
 
     Linked inputs are skipped, since an earlier step writes them while the pipeline runs.
     """
@@ -198,16 +198,22 @@ def load_pipeline(path):
     with open(path, "r") as pipeline_file:
         data = json.load(pipeline_file)
     file_format = data.get("format")
-    if file_format != PIPELINE_FORMAT:
+    if file_format not in (1, PIPELINE_FORMAT):
         raise ValueError(f"Unsupported pipeline format: {file_format}")
 
-    return [new_step(s["tool_api"], s.get("args"), s.get("links"), s.get("id")) for s in data.get("steps", [])]
+    steps = []
+    for s in data.get("steps", []):
+        links = s.get("links", {})
+        if file_format == 1 and s.get("input_from"):  # format 1 linked only the LiDAR folder
+            links = {"in_las_folder": s["input_from"]}
+        steps.append(new_step(s["tool_api"], s.get("args"), links, s.get("id")))
+    return steps
 
 
 def tool_command(tool_api, args, processes, call_mode="CLI"):
     """Arguments to run one tool script in its own process, as the GUI does."""
     return [
-        (TOOLS_DIR / f"{tool_api}.py").as_posix(),
+        tool_script(tool_api).as_posix(),
         "-i", json.dumps(stringify_args(args)),
         "-p", str(processes),
         "-c", call_mode,

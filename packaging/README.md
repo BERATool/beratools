@@ -10,7 +10,7 @@ recipe.yaml
 - `beratools.iss`: defines the installer layout and Windows version metadata.
 - `main.go`: builds the Windows GUI launcher included in the installer.
 
-Keep `beratools.__version__` and the release tag identical. The release workflow passes the validated tag to `build.ps1` as `APP_VERSION`, and `beratools.iss` uses it for all installer version fields and the output filename. Do not hardcode an independent version in the Inno script.
+The version is `__version__` in `beratools/__init__.py`. `build.ps1` reads it from there, and `beratools.iss` uses it for all installer version fields and the output filename. The release workflow passes the release tag to `build.ps1` as `APP_VERSION`, and the build stops if the tag doesn't match `__version__`. So bump `__version__` before tagging a release. Do not hardcode an independent version in the Inno script.
 
 ## Build locally
 

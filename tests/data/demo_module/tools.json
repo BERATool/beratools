@@ -1,0 +1,209 @@
+{
+  "module": "demo",
+  "version": "0.1.0",
+  "requires_frame": ">=0.7",
+  "category": "Demo",
+  "description": "Made-up tools for testing the pipeline engine without a real module.",
+  "tools": [
+    {
+      "name": "Demo Points",
+      "info": "Writes a folder of points, like a LiDAR classification.",
+      "tool_api": "demo_points",
+      "cli_name": "demo_points",
+      "entry": "demo.demo_points:demo_points",
+      "tech_link": "",
+      "parameters": [
+        {
+          "variable": "in_las_folder",
+          "label": "Input point folder",
+          "description": "",
+          "type": "directory",
+          "subtype": "file",
+          "default": "",
+          "output": false,
+          "optional": false
+        },
+        {
+          "variable": "out_folder",
+          "produces": {"pts": []},
+          "label": "Output folder",
+          "description": "",
+          "type": "directory",
+          "subtype": "file",
+          "default": "",
+          "output": true,
+          "optional": false
+        }
+      ]
+    },
+    {
+      "name": "Demo Filter",
+      "info": "Reads a folder of points and writes another, like LiDAR normalization.",
+      "tool_api": "demo_filter",
+      "cli_name": "demo_filter",
+      "entry": "demo.demo_filter:demo_filter",
+      "tech_link": "",
+      "parameters": [
+        {
+          "variable": "in_las_folder",
+          "accepts": "pts",
+          "label": "Input point folder",
+          "description": "",
+          "type": "directory",
+          "subtype": "file",
+          "default": "",
+          "output": false,
+          "optional": false
+        },
+        {
+          "variable": "out_folder",
+          "produces": {"pts": []},
+          "label": "Output folder",
+          "description": "",
+          "type": "directory",
+          "subtype": "file",
+          "default": "",
+          "output": true,
+          "optional": false
+        }
+      ]
+    },
+    {
+      "name": "Demo Grid",
+      "info": "Reads points and writes two kinds of raster to a folder, like a DTM or CHM/DSM tool.",
+      "tool_api": "demo_grid",
+      "cli_name": "demo_grid",
+      "entry": "demo.demo_grid:demo_grid",
+      "tech_link": "",
+      "parameters": [
+        {
+          "variable": "in_las_folder",
+          "accepts": "pts",
+          "label": "Input point folder",
+          "description": "",
+          "type": "directory",
+          "subtype": "file",
+          "default": "",
+          "output": false,
+          "optional": false
+        },
+        {
+          "variable": "out_folder",
+          "produces": {"grid": ["Merged_*_GRID.tif", "*_GRID.tif"], "slope": ["*_SLOPE.tif"]},
+          "label": "Output folder",
+          "description": "",
+          "type": "directory",
+          "subtype": "file",
+          "default": "",
+          "output": true,
+          "optional": false
+        }
+      ]
+    },
+    {
+      "name": "Demo Mark",
+      "info": "Reads points and writes a raster of marks, like hummock and hollow detection.",
+      "tool_api": "demo_mark",
+      "cli_name": "demo_mark",
+      "entry": "demo.demo_mark:demo_mark",
+      "tech_link": "",
+      "parameters": [
+        {
+          "variable": "in_las_folder",
+          "accepts": "pts",
+          "label": "Input point folder",
+          "description": "",
+          "type": "directory",
+          "subtype": "file",
+          "default": "",
+          "output": false,
+          "optional": false
+        },
+        {
+          "variable": "out_folder",
+          "produces": {"mark": ["*_MARK.tif"]},
+          "label": "Output folder",
+          "description": "",
+          "type": "directory",
+          "subtype": "file",
+          "default": "",
+          "output": true,
+          "optional": false
+        }
+      ]
+    },
+    {
+      "name": "Demo Use",
+      "info": "Reads two rasters and a vector, like seismic line analysis.",
+      "tool_api": "demo_use",
+      "cli_name": "demo_use",
+      "entry": "demo.demo_use:demo_use",
+      "tech_link": "",
+      "parameters": [
+        {
+          "variable": "in_grid",
+          "accepts": "grid",
+          "label": "Input grid",
+          "description": "",
+          "type": "file",
+          "subtype": "raster",
+          "default": "",
+          "output": false,
+          "optional": false
+        },
+        {
+          "variable": "in_mark",
+          "accepts": "mark",
+          "label": "Input marks",
+          "description": "",
+          "type": "file",
+          "subtype": "raster",
+          "default": "",
+          "output": false,
+          "optional": false
+        },
+        {
+          "variable": "in_segments",
+          "label": "Segment polygons",
+          "description": "",
+          "type": "file",
+          "subtype": "vector",
+          "default": "",
+          "output": false,
+          "optional": true
+        },
+        {
+          "variable": "out_folder",
+          "label": "Output folder",
+          "description": "",
+          "type": "directory",
+          "subtype": "file",
+          "default": "",
+          "output": true,
+          "optional": false
+        }
+      ]
+    },
+    {
+      "name": "Demo Info",
+      "info": "Reads points and writes nothing a later step can use, like LiDAR data info.",
+      "tool_api": "demo_info",
+      "cli_name": "demo_info",
+      "entry": "demo.demo_info:demo_info",
+      "tech_link": "",
+      "parameters": [
+        {
+          "variable": "in_las_folder",
+          "accepts": "pts",
+          "label": "Input point folder",
+          "description": "",
+          "type": "directory",
+          "subtype": "file",
+          "default": "",
+          "output": false,
+          "optional": false
+        }
+      ]
+    }
+  ]
+}

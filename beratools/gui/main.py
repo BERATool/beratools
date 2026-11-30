@@ -15,8 +15,8 @@ Description:
 ## Set GDAL_DATA path to avoid GDAL
 # warning: Warning 3: Cannot find gdalvrt.xsd (GDAL_DATA is not defined)#
 import os
-import sys
 import pathlib
+import sys
 
 # Configure GDAL immediately
 env_root = pathlib.Path(sys.executable).parent
@@ -29,8 +29,15 @@ proj_data = env_root / "Library" / "share" / "proj"
 if proj_data.exists():
     os.environ["PROJ_LIB"] = str(proj_data)
 
+# The environment's DLL folders go first on PATH, for a start without activating it (e.g. from an
+# IDE); the tools the GUI starts inherit this PATH
+from beratools.utility.env_checks import put_conda_dlls_on_path  # noqa: E402
+
+put_conda_dlls_on_path()
+
 # Import after environment variables are set
-from beratools.gui.bt_gui_main import runner
+from beratools.gui.bt_gui_main import runner  # noqa: E402
+
 
 def gui_main():
     runner()

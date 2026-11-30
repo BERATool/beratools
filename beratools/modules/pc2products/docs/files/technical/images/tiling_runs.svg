@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 210" width="800" height="210" role="img" aria-label="A first run stops at a failed tile; the rerun skips the finished tiles and continues">
+<style>@media (prefers-color-scheme: dark) { .f-panel{fill:#1a2327} .s-panel{stroke:#1a2327} .f-fg{fill:#e3eaec} .s-fg{stroke:#e3eaec} .f-muted{fill:#9aabb2} .s-muted{stroke:#9aabb2} .f-line{fill:#33434a} .s-line{stroke:#33434a} .f-accent{fill:#ec8b5e} .s-accent{stroke:#ec8b5e} .f-s500{fill:#22414a} .s-s500{stroke:#22414a} .f-s250{fill:#2f6b7a} .s-s250{stroke:#2f6b7a} .f-s125{fill:#4fa0b4} .s-s125{stroke:#4fa0b4} .f-s100{fill:#a6dbe7} .s-s100{stroke:#a6dbe7} .f-ontile{fill:#12191c} .s-ontile{stroke:#12191c} .f-buffer{fill:#8a5a3c} .s-buffer{stroke:#8a5a3c} .f-skip{fill:#2b363b} .s-skip{stroke:#2b363b} }</style>
+<rect width="800" height="210" rx="6" fill="#ffffff" stroke="#c9d3d7" class="f-panel s-line"/>
+<text x="120" y="26" font-family="'IBM Plex Mono', Consolas, 'Roboto Mono', monospace" font-size="12" text-anchor="start" fill="#5b6a71" class="f-muted">500 m run</text>
+<text x="280" y="26" font-family="'IBM Plex Mono', Consolas, 'Roboto Mono', monospace" font-size="12" text-anchor="start" fill="#5b6a71" class="f-muted">250 m run</text>
+<text x="415" y="26" font-family="'IBM Plex Mono', Consolas, 'Roboto Mono', monospace" font-size="12" text-anchor="start" fill="#5b6a71" class="f-muted">125 m run</text>
+<text x="650" y="26" font-family="'IBM Plex Mono', Consolas, 'Roboto Mono', monospace" font-size="12" text-anchor="start" fill="#5b6a71" class="f-muted">100 m run</text>
+<text x="16" y="55" font-family="'IBM Plex Sans', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="600" text-anchor="start" fill="#1b2428" class="f-fg">First run</text>
+<rect x="120" y="40" width="22" height="22" fill="#d3e6ea" class="f-s500" />
+<rect x="145" y="40" width="22" height="22" fill="#d3e6ea" class="f-s500" />
+<rect x="170" y="40" width="22" height="22" fill="#d3e6ea" class="f-s500" />
+<rect x="195" y="40" width="22" height="22" fill="#d3e6ea" class="f-s500" />
+<rect x="220" y="40" width="22" height="22" fill="#d3e6ea" class="f-s500" />
+<rect x="245" y="40" width="22" height="22" fill="#d3e6ea" class="f-s500" />
+<rect x="280" y="40" width="22" height="22" fill="#93c3cf" class="f-s250" />
+<rect x="305" y="40" width="22" height="22" fill="#93c3cf" class="f-s250" />
+<rect x="330" y="40" width="22" height="22" fill="#93c3cf" class="f-s250" />
+<rect x="355" y="40" width="22" height="22" fill="#93c3cf" class="f-s250" />
+<rect x="380" y="40" width="22" height="22" fill="#93c3cf" class="f-s250" />
+<rect x="415" y="40" width="22" height="22" fill="#4b8fa3" class="f-s125" />
+<rect x="440" y="40" width="22" height="22" fill="#4b8fa3" class="f-s125" />
+<rect x="465" y="40" width="22" height="22" fill="#b5552b" class="f-accent" />
+<text x="476" y="56" font-family="'IBM Plex Sans', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="600" text-anchor="middle" fill="#ffffff" class="f-panel">x</text>
+<rect x="490" y="40" width="22" height="22" fill="none" stroke="#c9d3d7" class="s-line" />
+<rect x="515" y="40" width="22" height="22" fill="none" stroke="#c9d3d7" class="s-line" />
+<rect x="540" y="40" width="22" height="22" fill="none" stroke="#c9d3d7" class="s-line" />
+<rect x="565" y="40" width="22" height="22" fill="none" stroke="#c9d3d7" class="s-line" />
+<rect x="590" y="40" width="22" height="22" fill="none" stroke="#c9d3d7" class="s-line" />
+<rect x="615" y="40" width="22" height="22" fill="none" stroke="#c9d3d7" class="s-line" />
+<rect x="650" y="40" width="22" height="22" fill="none" stroke="#c9d3d7" class="s-line" />
+<rect x="675" y="40" width="22" height="22" fill="none" stroke="#c9d3d7" class="s-line" />
+<rect x="700" y="40" width="22" height="22" fill="none" stroke="#c9d3d7" class="s-line" />
+<text x="120" y="86" font-family="'IBM Plex Mono', Consolas, 'Roboto Mono', monospace" font-size="12" text-anchor="start" fill="#5b6a71" class="f-muted">stops at the failed tile: "Tile 14 of 23 failed, so the run stopped: std::bad_alloc"</text>
+<text x="16" y="129" font-family="'IBM Plex Sans', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="600" text-anchor="start" fill="#1b2428" class="f-fg">Rerun</text>
+<rect x="120" y="114" width="22" height="22" fill="#d9dee0" class="f-skip" />
+<rect x="145" y="114" width="22" height="22" fill="#d9dee0" class="f-skip" />
+<rect x="170" y="114" width="22" height="22" fill="#d9dee0" class="f-skip" />
+<rect x="195" y="114" width="22" height="22" fill="#d9dee0" class="f-skip" />
+<rect x="220" y="114" width="22" height="22" fill="#d9dee0" class="f-skip" />
+<rect x="245" y="114" width="22" height="22" fill="#d9dee0" class="f-skip" />
+<rect x="280" y="114" width="22" height="22" fill="#d9dee0" class="f-skip" />
+<rect x="305" y="114" width="22" height="22" fill="#d9dee0" class="f-skip" />
+<rect x="330" y="114" width="22" height="22" fill="#d9dee0" class="f-skip" />
+<rect x="355" y="114" width="22" height="22" fill="#d9dee0" class="f-skip" />
+<rect x="380" y="114" width="22" height="22" fill="#d9dee0" class="f-skip" />
+<rect x="415" y="114" width="22" height="22" fill="#d9dee0" class="f-skip" />
+<rect x="440" y="114" width="22" height="22" fill="#d9dee0" class="f-skip" />
+<rect x="465" y="114" width="22" height="22" fill="#4b8fa3" class="f-s125" />
+<rect x="490" y="114" width="22" height="22" fill="#4b8fa3" class="f-s125" />
+<rect x="515" y="114" width="22" height="22" fill="#4b8fa3" class="f-s125" />
+<rect x="540" y="114" width="22" height="22" fill="#4b8fa3" class="f-s125" />
+<rect x="565" y="114" width="22" height="22" fill="#4b8fa3" class="f-s125" />
+<rect x="590" y="114" width="22" height="22" fill="#4b8fa3" class="f-s125" />
+<rect x="615" y="114" width="22" height="22" fill="#4b8fa3" class="f-s125" />
+<rect x="650" y="114" width="22" height="22" fill="#1d566a" class="f-s100" />
+<rect x="675" y="114" width="22" height="22" fill="#1d566a" class="f-s100" />
+<rect x="700" y="114" width="22" height="22" fill="#1d566a" class="f-s100" />
+<text x="120" y="160" font-family="'IBM Plex Mono', Consolas, 'Roboto Mono', monospace" font-size="12" text-anchor="start" fill="#5b6a71" class="f-muted">skip_existing: reads tiles_&lt;suffix&gt;.csv, skips the 13 complete tiles (grey),</text>
+<text x="120" y="176" font-family="'IBM Plex Mono', Consolas, 'Roboto Mono', monospace" font-size="12" text-anchor="start" fill="#5b6a71" class="f-muted">and continues from tile 14</text>
+<text x="120" y="198" font-family="'IBM Plex Mono', Consolas, 'Roboto Mono', monospace" font-size="12" text-anchor="start" fill="#5b6a71" class="f-muted">Illustration: 23 tiles in four runs.</text>
+</svg>

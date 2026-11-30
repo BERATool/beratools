@@ -2,7 +2,8 @@
 Provide a full workflow that runs the centerline, canopy and ground footprint tools.
 
 Usage:
-    python full_workflow.py [processes=20] [steps_to_run=[check_seed_line,centerline,footprint_abs,footprint_ground]]
+    python full_workflow.py [processes=20]
+        [steps_to_run=[check_seed_line,centerline,footprint_abs,footprint_ground]]
 """
 
 import os
@@ -12,11 +13,12 @@ from pathlib import Path
 sys.path.append(Path(__file__).resolve().parents[1].as_posix())
 
 import hydra
-from beratools.tools.canopy_footprint_absolute import canopy_footprint_abs
-from beratools.tools.centerline import centerline
-from beratools.tools.check_seed_line import check_seed_line
-from beratools.tools.ground_footprint import ground_footprint
 from omegaconf import OmegaConf
+
+from beratools.modules.mapping.canopy_footprint_absolute import canopy_footprint_abs
+from beratools.modules.mapping.centerline import centerline
+from beratools.modules.mapping.check_seed_line import check_seed_line
+from beratools.modules.mapping.ground_footprint import ground_footprint
 
 
 def print_message(msg):

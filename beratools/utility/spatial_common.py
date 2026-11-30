@@ -13,12 +13,18 @@ Description:
     This file is intended to be hosting common spatial classes/functions for BERA Tools
 """
 
+import json
+import math
+import tempfile
 import warnings
+from pathlib import Path
 
 import geopandas as gpd
 import numpy as np
 import pyproj
 import rasterio
+import shapely.geometry as sh_geom
+import shapely.ops as sh_ops
 from osgeo import gdal, ogr, osr, version_info
 from pyogrio import set_gdal_config_options
 from rasterio import mask
@@ -38,6 +44,8 @@ if not bt_const.BT_DEBUGGING:
     gdal.SetConfigOption("CPL_LOG", "NUL")  # GDAL warning
     warnings.filterwarnings("ignore")  # suppress warnings
     warnings.simplefilter(action="ignore", category=UserWarning)  # suppress Pandas UserWarning
+    # but still show that an old beratools import path is deprecated (see beratools/core, beratools/tools)
+    warnings.filterwarnings("default", message=r"beratools\.\S+ is deprecated", category=DeprecationWarning)
 
 
 def clip_raster(
@@ -119,7 +127,7 @@ def vector_crs(in_vector, gpd_layer):
 
     vec_crs = None
     # open input vector data as GeoDataFrame
-    if gpd_layer != None:
+    if gpd_layer is not None:
         gpd_vector = gpd.GeoDataFrame.from_file(in_vector, layer=gpd_layer)
     else:
         gpd_vector = gpd.GeoDataFrame.from_file(in_vector)
@@ -305,7 +313,8 @@ def get_raster_extent(in_raster):
 
 
 def check_vector_raster_extent_overlap(in_vector, in_layer, in_raster) -> bool:
-    """Fast extent precheck for vector/raster overlap.
+    """
+    Fast extent precheck for vector/raster overlap.
 
     Returns False only for definite disjoint extents. Returns True when overlap
     exists or extents cannot be determined.
@@ -320,7 +329,8 @@ def check_vector_raster_extent_overlap(in_vector, in_layer, in_raster) -> bool:
 
 
 def check_vector_vector_extent_overlap(in_vector1, in_layer1, in_vector2, in_layer2) -> bool:
-    """Fast extent precheck for vector/vector overlap.
+    """
+    Fast extent precheck for vector/vector overlap.
 
     Returns False only for definite disjoint extents. Returns True when overlap
     exists or extents cannot be determined.
@@ -336,8 +346,6 @@ def check_vector_vector_extent_overlap(in_vector1, in_layer1, in_vector2, in_lay
 
 def check_vector_raster_overlap(gdf, in_raster) -> bool:
     """Check whether vector geometries overlap a raster footprint."""
-    from beratools.core.algo_common import generate_raster_footprint
-
     if gdf is None or gdf.empty:
         return False
 
@@ -384,3 +392,65 @@ def seedlines_within_chm_footprint(gdf, in_raster) -> bool:
         return True
 
     return check_vector_raster_overlap(gdf, in_raster)
+
+
+# focalMat-style rounding of radius / cell size down lost a ring of the window when the cell size
+# is stored rounded (a 3 m window on 0.25 m cells of a DTM in feet came to 5.9999998 cells), so a
+# millionth is added to the radius: the window reaches radius * RADIUS_SLACK. The same factor as
+# SMOOTH_RADIUS_SLACK in r_scripts_collection.r.
+RADIUS_SLACK = 1 + 1e-6
+
+
+def window_reach(radius):
+    """How far the window reaches from a cell's centre, in the units of radius."""
+    return radius * RADIUS_SLACK
+
+
+def circle_kernel(radius, res_x, res_y):
+    """
+    Circular window: the cells whose centres lie within radius (map units) of the centre cell.
+
+    A boolean array of 2 * floor(reach / res_y) + 1 rows by 2 * floor(reach / res_x) + 1 columns.
+    It is a true circle on cells that aren't square (terra's focalMat "circle" isn't: it measures
+    rows in steps of the cell width too).
+    """
+    reach = window_reach(radius)
+    nx, ny = int(math.floor(reach / res_x)), int(math.floor(reach / res_y))
+    dy, dx = np.mgrid[-ny : ny + 1, -nx : nx + 1]
+    return np.hypot(dx * res_x, dy * res_y) <= reach
+
+
+def generate_raster_footprint(in_raster, latlon=True):
+    inter_img = "image_overview.tif"
+
+    src_ds = gdal.Open(in_raster)
+    width, height = src_ds.RasterXSize, src_ds.RasterYSize
+    src_crs = src_ds.GetSpatialRef().ExportToWkt()
+
+    geom = None
+    with tempfile.TemporaryDirectory() as tmp_folder:
+        if bt_const.BT_DEBUGGING:
+            print("Temporary folder: {}".format(tmp_folder))
+
+        if max(width, height) <= 1024:
+            inter_img = in_raster
+        else:
+            if width >= height:
+                options = gdal.TranslateOptions(width=1024, height=0)
+            else:
+                options = gdal.TranslateOptions(width=0, height=1024)
+
+            inter_img = Path(tmp_folder).joinpath(inter_img).as_posix()
+            gdal.Translate(inter_img, src_ds, options=options)
+
+        shapes = gdal.Footprint("", inter_img, dstSRS=src_crs, format="MEM")
+        target_feat = shapes.GetLayer(0).GetNextFeature()
+        geom = sh_geom.shape(json.loads(target_feat.GetGeometryRef().ExportToJson()))
+
+    if geom is not None and latlon:
+        out_crs = pyproj.CRS("EPSG:4326")
+        transformer = pyproj.Transformer.from_crs(pyproj.CRS(src_crs), out_crs)
+
+        geom = sh_ops.transform(transformer.transform, geom)
+
+    return geom

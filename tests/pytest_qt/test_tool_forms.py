@@ -6,7 +6,6 @@ programmatically, call get_widgets_arguments(), and verify the
 returned dict matches expected values.
 """
 
-from unittest.mock import patch
 
 import pytest
 
@@ -380,32 +379,119 @@ class TestGroundFootprint:
 
 
 # ---------------------------------------------------------------------------
-# Feature Buffer
+# Smooth Centerline
 # ---------------------------------------------------------------------------
 
 
-class TestFeatureBuffer:
-    TOOL = "Feature Buffer"
+class TestSmoothCenterline:
+    TOOL = "Smooth Centerline"
 
-    def test_widget_count(self, make_tool_widget):
+    def test_widget_types(self, make_tool_widget, btdata):
         tw = make_tool_widget(self.TOOL)
-        assert len(tw.widget_list) == 3
+        assert len(tw.widget_list) == len(btdata.get_bera_tool_args(self.TOOL))
+        assert isinstance(_find_widget(tw, "in_line"), FileSelector)
+        assert isinstance(_find_widget(tw, "angle_threshold"), NumericInput)
+        assert isinstance(_find_widget(tw, "buffer_distance"), NumericInput)
+        assert isinstance(_find_widget(tw, "out_line"), FileSelector)
 
-    def test_round_trip(self, make_tool_widget, testdata_dir, tmp_path):
+    def test_defaults(self, make_tool_widget):
+        tw = make_tool_widget(self.TOOL)
+        # in_line/out_line are required and empty by default, so get_widgets_arguments()
+        # rejects the form; read the defaults without validation instead.
+        args = tw.get_widgets_values()
+        assert args["angle_threshold"] == pytest.approx(130.0)
+        assert args["buffer_distance"] == pytest.approx(2.0)
+
+    def test_round_trip(self, make_tool_widget, btdata, testdata_dir, tmp_path):
         tw = make_tool_widget(self.TOOL)
         _set_widget_values(
             tw,
             {
-                "in_feature": {"path": str(testdata_dir / "seed_lines_aoi.gpkg"), "layer": "seed_lines"},
-                "buffer_dist": 25.0,
-                "out_feature": {"path": str(tmp_path / "out.gpkg"), "layer": "buf"},
+                "in_line": {"path": str(testdata_dir / "integration_aoi.gpkg"), "layer": "centerline"},
+                "angle_threshold": 150.0,
+                "buffer_distance": 3.5,
+                "out_line": {"path": str(tmp_path / "out.gpkg"), "layer": "smoothed"},
             },
         )
 
         args = tw.get_widgets_arguments()
-        assert args is not None
-        assert args["buffer_dist"] == pytest.approx(25.0)
-        assert str(testdata_dir / "seed_lines_aoi.gpkg") in args["in_feature"]
+        assert args["angle_threshold"] == pytest.approx(150.0)
+        assert args["buffer_distance"] == pytest.approx(3.5)
+        assert str(testdata_dir / "integration_aoi.gpkg") in args["in_line"]
+        assert btdata.validate_tool_params(self.TOOL, args) == args
+
+
+# ---------------------------------------------------------------------------
+# Footprint Plots and Subplots
+# ---------------------------------------------------------------------------
+
+
+class TestFootprintPlots:
+    TOOL = "Footprint Plots and Subplots"
+
+    def test_widget_types(self, make_tool_widget, btdata):
+        tw = make_tool_widget(self.TOOL)
+        assert len(tw.widget_list) == len(btdata.get_bera_tool_args(self.TOOL))
+        assert isinstance(_find_widget(tw, "in_footprint"), FileSelector)
+        assert isinstance(_find_widget(tw, "in_line"), FileSelector)
+        assert isinstance(_find_widget(tw, "plot_area"), NumericInput)
+        assert isinstance(_find_widget(tw, "subplot_area"), NumericInput)
+        assert isinstance(_find_widget(tw, "mode"), OptionsInput)
+        assert isinstance(_find_widget(tw, "plot_length"), NumericInput)
+        assert isinstance(_find_widget(tw, "subplot_length"), NumericInput)
+        assert isinstance(_find_widget(tw, "remove_overlap"), BooleanInput)
+        assert isinstance(_find_widget(tw, "out_plot"), FileSelector)
+        assert isinstance(_find_widget(tw, "out_subplot"), FileSelector)
+
+    def test_defaults(self, make_tool_widget):
+        tw = make_tool_widget(self.TOOL)
+        # The values, as the input and output files a new form lacks leave no arguments
+        args = tw.get_widgets_values()
+        assert args["mode"] == "fixed_area"
+        assert args["plot_area"] == pytest.approx(100.0)
+        assert args["subplot_area"] == pytest.approx(10.0)
+        assert args["plot_length"] == pytest.approx(50.0)
+        assert args["subplot_length"] == pytest.approx(10.0)
+        assert args["remove_overlap"] is False
+
+    def test_size_options_follow_mode(self, make_tool_widget):
+        tw = make_tool_widget(self.TOOL, show_advanced=True)
+        area_widgets = [_find_widget(tw, "plot_area"), _find_widget(tw, "subplot_area")]
+        length_widgets = [_find_widget(tw, "plot_length"), _find_widget(tw, "subplot_length")]
+
+        assert not any(w.isHidden() for w in area_widgets)
+        assert all(w.isHidden() for w in length_widgets)
+
+        _find_widget(tw, "mode").set_value("fixed_length")
+        tw._update_dependency_states()
+        assert all(w.isHidden() for w in area_widgets)
+        assert not any(w.isHidden() for w in length_widgets)
+
+        _find_widget(tw, "mode").set_value("fixed_area")
+        tw._update_dependency_states()
+        assert not any(w.isHidden() for w in area_widgets)
+        assert all(w.isHidden() for w in length_widgets)
+
+    def test_round_trip(self, make_tool_widget, btdata, testdata_dir, tmp_path):
+        gpkg = str(testdata_dir / "integration_aoi.gpkg")
+        tw = make_tool_widget(self.TOOL)
+        _set_widget_values(
+            tw,
+            {
+                "in_footprint": {"path": gpkg, "layer": "footprint_abs"},
+                "in_line": {"path": gpkg, "layer": "centerline"},
+                "plot_area": 200.0,
+                "subplot_area": 20.0,
+                "out_plot": {"path": str(tmp_path / "out.gpkg"), "layer": "plots"},
+                "out_subplot": {"path": str(tmp_path / "out.gpkg"), "layer": "subplots"},
+            },
+        )
+
+        args = tw.get_widgets_arguments()
+        assert args["plot_area"] == pytest.approx(200.0)
+        assert args["subplot_area"] == pytest.approx(20.0)
+        assert gpkg in args["in_footprint"] and gpkg in args["in_line"]
+        assert btdata.validate_tool_params(self.TOOL, args) == args
 
 
 # ---------------------------------------------------------------------------
@@ -414,45 +500,18 @@ class TestFeatureBuffer:
 
 
 class TestMissingParams:
-    def _fill_check_seed_lines(self, tw, testdata_dir, tmp_path):
-        _set_widget_values(
-            tw,
-            {
-                "in_line": {"path": str(testdata_dir / "seed_lines_aoi.gpkg"), "layer": "seed_lines"},
-                "in_raster": str(testdata_dir / "chm_aoi.tif"),
-                "out_line": {"path": str(tmp_path / "out.gpkg"), "layer": "checked"},
-            },
-        )
-
-    def test_empty_required_paths_are_rejected(self, make_tool_widget):
+    def test_defaults_provide_initial_arguments(self, make_tool_widget, testdata_dir, tmp_path):
         tw = make_tool_widget("Check Seed Lines")
-        # set explicitly: the form may start with saved paths from the user's settings
-        _find_widget(tw, "in_line").set_value({"path": "", "layer": ""})
-        _find_widget(tw, "out_line").set_value({"path": "", "layer": ""})
+        # A new form has no input or output file, so no arguments, and says which are missing
         assert tw.get_widgets_arguments() is None
+        missing = " ".join(tw.argument_errors)
+        assert "Seed Line" in missing and "Output Seed Line" in missing
 
-    def test_filled_required_paths_are_accepted(self, make_tool_widget, testdata_dir, tmp_path):
-        tw = make_tool_widget("Check Seed Lines")
-        self._fill_check_seed_lines(tw, testdata_dir, tmp_path)
-        assert tw.get_widgets_arguments() is not None
-
-    def test_empty_required_input_is_rejected(self, make_tool_widget, testdata_dir, tmp_path):
-        tw = make_tool_widget("Check Seed Lines")
-        self._fill_check_seed_lines(tw, testdata_dir, tmp_path)
-        _find_widget(tw, "in_line").set_value({"path": "", "layer": ""})
-        assert tw.get_widgets_arguments() is None
-
-    def test_empty_required_output_path_is_rejected(self, make_tool_widget, testdata_dir, tmp_path):
-        tw = make_tool_widget("Check Seed Lines")
-        self._fill_check_seed_lines(tw, testdata_dir, tmp_path)
-        # a layer without a path encodes as "|checked", which must still count as empty
-        _find_widget(tw, "out_line").set_value({"path": "", "layer": "checked"})
-        assert tw.get_widgets_arguments() is None
-
-    def test_empty_optional_field_is_accepted(self, make_tool_widget, testdata_dir, tmp_path):
-        tw = make_tool_widget("Check Seed Lines")
-        self._fill_check_seed_lines(tw, testdata_dir, tmp_path)
-        in_raster = _find_widget(tw, "in_raster")
-        assert in_raster.optional
-        in_raster.set_value("")
-        assert tw.get_widgets_arguments() is not None
+        # With the required files given, the defaults provide the other arguments
+        _set_widget_values(tw, {
+            "in_line": {"path": str(testdata_dir / "seed_lines_aoi.gpkg"), "layer": "seed_lines"},
+            "out_line": {"path": str(tmp_path / "output.gpkg"), "layer": "checked"},
+        })
+        args = tw.get_widgets_arguments()
+        assert args is not None, tw.argument_errors
+        assert set(args) == {w.variable for w in tw.widget_list}

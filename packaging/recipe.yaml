@@ -15,7 +15,7 @@ source:
 build:
   number: 0
   noarch: python
-  script: SETUPTOOLS_SCM_PRETEND_VERSION=${{ version }} python -m pip install . -vv --no-deps
+  script: python -m pip install . -vv --no-deps
   python:
     entry_points:
       - bt = beratools.cli.entry:run
@@ -26,8 +26,6 @@ requirements:
     - python >=3.12,<3.15
     - hatchling
     - pip
-    - hatch-vcs
-    - git
   run:
     - python >=3.12,<3.15
     - dask
@@ -42,17 +40,24 @@ requirements:
     - rasterio >=1.5.0
     - scikit-image >=0.24.0
     - tabulate
+    - jsonschema
+    - packaging
     - tqdm
     - xarray-spatial
+    - numba
     - python-igraph
     - psutil
+    - laspy
+    - lazrs-python
+    - scipy
 tests:
   - script:
-      - pytest tests/test_workflow.py
+      - pytest beratools/modules/mapping/tests/test_workflow.py
     
     files:
       source:
         - tests/
+        - beratools/modules/mapping/tests/
 
     requirements:
       run:

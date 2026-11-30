@@ -127,7 +127,6 @@ class PipelinePanel(QtWidgets.QWidget):
         layout.addWidget(self.list_widget)
         layout.addWidget(self.links_box)
         layout.addWidget(self.btn_run)
-
         # scroll the content when it doesn't fit, rather than resizing the panel
         content = QtWidgets.QWidget()
         content.setLayout(layout)
@@ -144,8 +143,12 @@ class PipelinePanel(QtWidgets.QWidget):
         self.list_widget.step_moved.connect(self.move_step)
         self.list_widget.currentRowChanged.connect(self.row_changed)
         self.btn_add.clicked.connect(self.add_requested)
-        self.btn_up.clicked.connect(lambda: self.move_step(self.list_widget.currentRow(), self.list_widget.currentRow() - 1))
-        self.btn_down.clicked.connect(lambda: self.move_step(self.list_widget.currentRow(), self.list_widget.currentRow() + 2))
+        self.btn_up.clicked.connect(
+            lambda: self.move_step(self.list_widget.currentRow(), self.list_widget.currentRow() - 1)
+        )
+        self.btn_down.clicked.connect(
+            lambda: self.move_step(self.list_widget.currentRow(), self.list_widget.currentRow() + 2)
+        )
         self.btn_remove.clicked.connect(self.remove_step)
         self.btn_clear.clicked.connect(self.clear_steps)
         self.btn_load.clicked.connect(self.load)
@@ -306,7 +309,9 @@ class PipelinePanel(QtWidgets.QWidget):
 
         unknown = [s["tool_api"] for s in steps if self.bt.get_bera_tool_name(s["tool_api"]) is None]
         if unknown:
-            QtWidgets.QMessageBox.warning(self, "Load pipeline", f"Unknown tools in {path}: {', '.join(unknown)}")
+            QtWidgets.QMessageBox.warning(
+                self, "Load pipeline", f"Unknown tools in {path}: {', '.join(unknown)}"
+            )
             return
         self.set_steps(steps)
 

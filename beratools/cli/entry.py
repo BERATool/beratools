@@ -3,38 +3,26 @@
 from __future__ import annotations
 
 import argparse
-import json
 from pathlib import Path
 from typing import Any
 
-from beratools.utility.tool_args import CallMode
+from beratools.utility.env_checks import put_conda_dlls_on_path
+
+# Before any tool imports numpy: the environment's DLL folders go first on PATH, for a start
+# without activating it (e.g. from an IDE)
+put_conda_dlls_on_path()
+
+from beratools.core.registry import get_registry, tool_function  # noqa: E402
+from beratools.utility.tool_args import CallMode, to_bool  # noqa: E402
 
 
-TOOL_ALIASES = {
-    "check_line": "check_seed_line",
-    "vertex_opt": "vertex_optimization",
-    "centerline": "centerline",
-    "footprint_abs": "canopy_footprint_absolute",
-    "footprint_rel": "line_footprint_relative",
-    "footprint_grd": "ground_footprint",
-}
-
-
-def _assets_json_path() -> Path:
-    return Path(__file__).resolve().parents[1] / "gui" / "assets" / "beratools.json"
+def tool_aliases() -> dict[str, str]:
+    """{cli_name: tool_api} for every tool of the loaded modules."""
+    return get_registry().cli_names()
 
 
 def _load_tools_config() -> dict[str, dict[str, Any]]:
-    with open(_assets_json_path(), "r", encoding="utf-8") as f:
-        data = json.load(f)
-
-    by_api: dict[str, dict[str, Any]] = {}
-    for toolbox in data.get("toolbox", []):
-        for tool in toolbox.get("tools", []):
-            api = tool.get("tool_api")
-            if api:
-                by_api[api] = tool
-    return by_api
+    return get_registry().by_api()
 
 
 def _parse_subtype(value: Any) -> list[str]:
@@ -46,15 +34,10 @@ def _parse_subtype(value: Any) -> list[str]:
 
 
 def _to_bool(value: Any) -> bool:
-    if isinstance(value, bool):
-        return value
-    if isinstance(value, str):
-        lowered = value.strip().lower()
-        if lowered in {"true", "1", "yes", "y", "on"}:
-            return True
-        if lowered in {"false", "0", "no", "n", "off"}:
-            return False
-    raise argparse.ArgumentTypeError(f"Invalid boolean value: {value!r}")
+    try:
+        return to_bool(value, strict=True)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from exc
 
 
 def _coerce_value(value: Any, subtype: str) -> Any:
@@ -157,7 +140,7 @@ def _build_parser(prog: str, tools_cfg: dict[str, dict[str, Any]]) -> argparse.A
     list_parser = subparsers.add_parser("list-tools", help="List available short tool commands")
     list_parser.set_defaults(handler=lambda _args: print_tool_list())
 
-    for short_name, tool_api in TOOL_ALIASES.items():
+    for short_name, tool_api in tool_aliases().items():
         tool_cfg = tools_cfg.get(tool_api)
         if tool_cfg is None:
             continue
@@ -171,31 +154,7 @@ def _build_parser(prog: str, tools_cfg: dict[str, dict[str, Any]]) -> argparse.A
 
 
 def _resolve_tool_function(tool_api: str):
-    if tool_api == "check_seed_line":
-        from beratools.tools.check_seed_line import check_seed_line
-
-        return check_seed_line
-    if tool_api == "vertex_optimization":
-        from beratools.tools.vertex_optimization import vertex_optimization
-
-        return vertex_optimization
-    if tool_api == "centerline":
-        from beratools.tools.centerline import centerline
-
-        return centerline
-    if tool_api == "canopy_footprint_absolute":
-        from beratools.tools.canopy_footprint_absolute import canopy_footprint_abs
-
-        return canopy_footprint_abs
-    if tool_api == "line_footprint_relative":
-        from beratools.tools.line_footprint_relative import line_footprint_relative
-
-        return line_footprint_relative
-    if tool_api == "ground_footprint":
-        from beratools.tools.ground_footprint import ground_footprint
-
-        return ground_footprint
-    raise ValueError(f"Unsupported tool_api: {tool_api}")
+    return tool_function(tool_api)
 
 
 def run_tool_command(args: argparse.Namespace) -> int:
@@ -223,7 +182,7 @@ def launch_gui() -> int:
 
 def print_tool_list() -> int:
     print("Available tools:")
-    for short_name, tool_api in TOOL_ALIASES.items():
+    for short_name, tool_api in tool_aliases().items():
         print(f"- {short_name} ({tool_api})")
     return 0
 
@@ -250,7 +209,7 @@ def run(argv: list[str] | None = None, prog_name: str | None = None) -> int:
     if not argv:
         return print_basic_info(prog)
 
-    if len(argv) == 1 and argv[0] in TOOL_ALIASES:
+    if len(argv) == 1 and argv[0] in tool_aliases():
         subparser = _get_subparser(parser, argv[0])
         if subparser is not None:
             subparser.print_help()

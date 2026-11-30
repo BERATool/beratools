@@ -4,7 +4,7 @@ GUI test fixtures: app launch/teardown and helper functions.
 Requires:
     - pywinauto: pip install pywinauto
     - A display (cannot run headless)
-    - Test data in tests/data/ (integration_aoi.gpkg, chm_aoi.tif)
+    - Test data in beratools/modules/mapping/tests/data/ (integration_aoi.gpkg, chm_aoi.tif)
 
 Run with:
     python -m pytest tests/pywinauto/ -v -m gui
@@ -12,12 +12,12 @@ Skip with:
     python -m pytest tests/ --ignore=tests/pywinauto
 """
 
+import importlib
 import os
+import re
 import subprocess
 import sys
 import time
-import importlib
-import re
 from pathlib import Path
 
 import pytest
@@ -61,7 +61,7 @@ def _import_pywinauto():
 
 Application, Desktop, timings, send_keys = _import_pywinauto()
 
-from gui_test_config import PARAM_TYPES, TOOL_PARAM_LABELS, make_test_data
+from gui_test_config import PARAM_TYPES, TOOL_PARAM_LABELS, make_test_data  # noqa: E402
 
 timings.Timings.window_find_timeout = 15
 timings.Timings.app_start_timeout = 20
@@ -80,7 +80,7 @@ def output_dir(tmp_path_factory):
 
 @pytest.fixture(scope="session")
 def testdata_dir():
-    return Path(__file__).resolve().parents[1] / "data"
+    return Path(__file__).resolve().parents[2] / "beratools" / "modules" / "mapping" / "tests" / "data"
 
 
 @pytest.fixture(scope="session")
@@ -91,7 +91,8 @@ def test_data(testdata_dir, output_dir):
 
 @pytest.fixture(scope="session")
 def bera_app():
-    """Launch BERA Tools GUI and return the main window wrapper.
+    """
+    Launch BERA Tools GUI and return the main window wrapper.
 
     The app is started as a subprocess and connected via pywinauto UIA backend.
     Killed automatically after the test session ends.
@@ -124,22 +125,11 @@ def bera_app():
 
     yield main
 
-    # Teardown: close gracefully, then force-kill
-    try:
-        main.close()
-        # Handle the "Are you sure" confirmation dialog
-        time.sleep(0.5)
-        try:
-            confirm = app.window(title="Confirmation:")
-            if confirm.exists(timeout=2):
-                confirm.child_window(title="Yes", control_type="Button").click_input()
-        except Exception:
-            pass
-    except Exception:
-        pass
-    finally:
-        proc.kill()
-        proc.wait(timeout=5)
+    # Teardown: stop the GUI without closing its window. Closing it asks "Are you sure you want to
+    # quit?", and main.close() waits until that box is answered, so the run would stop on it. After a
+    # Yes the GUI only stops a running tool, so nothing is lost by killing it.
+    proc.kill()
+    proc.wait(timeout=5)
 
 
 # ---------------------------------------------------------------------------
@@ -147,13 +137,35 @@ def bera_app():
 # ---------------------------------------------------------------------------
 
 
+def confirmation_box(main, timeout: float = 5.0):
+    """
+    The GUI's "Confirmation:" box, or None if it doesn't appear within timeout.
+
+    A Qt message box is a child of its main window in the UIA tree; it is also looked for as a
+    window of its own, in case a Qt or Windows version shows it that way.
+    """
+    end = time.time() + timeout
+    while True:
+        for box in (
+            main.child_window(title="Confirmation:", control_type="Window"),
+            Desktop(backend="uia").window(title="Confirmation:"),
+        ):
+            if box.exists(timeout=0):
+                return box
+        if time.time() >= end:
+            return None
+        time.sleep(0.2)
+
+
 TOOL_SEARCH_NAME = "Search tools"  # the accessible name of BTTreeView's search box
 
 
 def tool_search_box(main, timeout=10):
-    """The tool tree's search box, by its accessible name. Not the window's first Edit: which Edit
+    """
+    The tool tree's search box, by its accessible name. Not the window's first Edit: which Edit
     comes first depends on the layout (with the left side in splitters it is the tool form's first
-    input). Nor child_window(title=...): for an Edit, pywinauto matches the title against its text."""
+    input). Nor child_window(title=...): for an Edit, pywinauto matches the title against its text.
+    """
     end = time.time() + timeout
     while True:
         for edit in main.descendants(control_type="Edit"):
@@ -255,7 +267,8 @@ def _ensure_advanced_options_visible(main):
 
 
 def click_browse_and_set_file(main, param_label: str, file_path: str):
-    """Click the '...' browse button next to a label and set a file path.
+    """
+    Click the '...' browse button next to a label and set a file path.
 
     Handles both native Windows (#32770) and Qt non-native file dialogs.
     Types the full absolute path into the filename edit — no folder navigation.
@@ -346,7 +359,8 @@ def _handle_file_dialog(file_path: str):
 
 
 def select_gpkg_layer(main, layer_name: str, combo_index: int = 1):
-    """Select a layer from the gpkg layer combobox.
+    """
+    Select a layer from the gpkg layer combobox.
 
     The combo items are formatted as 'layer_name (geometry_type)'.
     Matches by layer_name substring.
@@ -471,7 +485,8 @@ def click_button(main, title: str):
 
 
 def fill_tool_form(main, tool_name: str, params: dict):
-    """Generic form filler: select a tool and fill all its parameter widgets.
+    """
+    Generic form filler: select a tool and fill all its parameter widgets.
 
     Args:
         main: pywinauto main window wrapper.
@@ -504,7 +519,7 @@ def fill_tool_form(main, tool_name: str, params: dict):
                 file_path = str(value)
                 layer = ""
 
-            # Find label for this variable from beratools.json mapping
+            # Find label for this variable from the tools.json mapping
             # For now, use the browse button approach with known labels
             # This will be refined when objectNames are added
             _set_file_by_variable(main, variable, file_path, layer, param_label=param_label)
@@ -524,7 +539,8 @@ def fill_tool_form(main, tool_name: str, params: dict):
 def _set_file_by_variable(
     main, variable: str, file_path: str, layer: str = "", param_label: str | None = None
 ):
-    """Set a file path by finding the browse button for a given variable.
+    """
+    Set a file path by finding the browse button for a given variable.
 
     Falls back to setting the QLineEdit text directly if the browse
     button approach fails.

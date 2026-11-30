@@ -80,10 +80,11 @@ jobs:
           RELEASE_TAG: ${{ steps.source.outputs.release_tag }}
         run: |
           set -euo pipefail
-          if [[ "$PUBLISH" == "true" ]]; then
-            version="$RELEASE_TAG"
-          else
-            version="$(pixi run python -c "from setuptools_scm import get_version; print(get_version(root='.'))")"
+          # the version is set in beratools/__init__.py; a release tag must match it
+          version="$(pixi run python -c "import beratools; print(beratools.__version__)")"
+          if [[ "$PUBLISH" == "true" && "$version" != "$RELEASE_TAG" ]]; then
+            echo "Release tag $RELEASE_TAG does not match __version__ $version in beratools/__init__.py." >&2
+            exit 1
           fi
 
           if [[ ! "$version" =~ ^[0-9][0-9A-Za-z.+_-]*$ ]]; then
@@ -93,14 +94,12 @@ jobs:
 
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "VERSION=$version" >> "$GITHUB_ENV"
-          echo "SETUPTOOLS_SCM_PRETEND_VERSION=$version" >> "$GITHUB_ENV"
           echo "Package version: $version"
 
       - name: Build Conda package
         working-directory: packaging
         env:
           VERSION: ${{ steps.package.outputs.version }}
-          SETUPTOOLS_SCM_PRETEND_VERSION: ${{ steps.package.outputs.version }}
         run: |
           set -euo pipefail
           echo "🏗️ Building version: $VERSION"
@@ -167,7 +166,7 @@ jobs:
           micromamba run -n bera-conda-smoke beratools --help
 
           echo "🧪 Running package integration test"
-          micromamba run -n bera-conda-smoke pytest tests/test_workflow.py --maxfail=1 -q
+          micromamba run -n bera-conda-smoke pytest beratools/modules/mapping/tests/test_workflow.py --maxfail=1 -q
 
       - name: Upload to Anaconda.org (binstar)
         if: steps.source.outputs.publish == 'true'

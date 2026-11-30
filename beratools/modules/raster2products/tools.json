@@ -1,0 +1,99 @@
+{
+  "$schema": "../../gui/assets/module.schema.json",
+  "module": "raster2products",
+  "version": "0.7.0",
+  "requires_frame": ">=0.7",
+  "category": "Raster2Products",
+  "description": "Tools used to work with raster data, such as a DTM, to produce other rasters, e.g. a normalized DTM.",
+  "docs_url": "https://beratool.github.io/beratools/raster2products/",
+  "tools": [
+    {
+      "name": "Normalized DTM from DTM Raster",
+      "info": "Normalized DTM (micro-topography) from a DTM raster: the DTM minus the DTM smoothed by the mean or median of a circular moving window, so hummocks are positive and hollows negative. Takes one DTM or a folder of DTM files, read as one mosaic. The DTM is processed in tiles, each smoothed in parallel; no R needed.",
+      "batch_processing": false,
+      "tool_type": "python",
+      "tool_api": "ndtm_fr_dtmraster",
+      "cli_name": "ndtm_fr_dtmraster",
+      "entry": "beratools.modules.raster2products.ndtm_fr_dtmraster:ndtm_fr_dtmraster",
+      "icon": "",
+      "tech_link": "user/ndtm_fr_dtmraster/",
+      "parameters": [
+        {
+          "variable": "in_dtm",
+          "accepts": "dtm",
+          "label": "DTM raster or folder",
+          "description": "Digital terrain model in a projected CRS, e.g. Merged_TIN_DTM.tif from Generate DTM from LiDAR Data or a GDAL .vrt of DTM tiles, or a folder of DTM GeoTIFFs on one grid (same CRS and cell size), read as one mosaic so the outputs join without seams. Where files overlap, the first in name order wins. The outputs have the DTM's cells.",
+          "type": "file",
+          "subtype": "raster",
+          "allow_directory": true,
+          "default": "",
+          "output": false,
+          "optional": false
+        },
+        {
+          "variable": "out_folder",
+          "produces": {
+            "ndtm": [
+              "ndtm_*m.tif"
+            ]
+          },
+          "label": "Output folder",
+          "description": "Folder for ndtm_<DTM name>_<Smooth_by>_<Min_ws>m.tif: one per DTM file, or one named after the DTM folder with Merge into one raster.",
+          "type": "directory",
+          "subtype": "file",
+          "default": "",
+          "output": true,
+          "optional": false
+        },
+        {
+          "variable": "Smooth_by",
+          "label": "Smooth the DTM by",
+          "description": "'mean' or 'median' of the cells in the moving window.",
+          "type": "list",
+          "subtype": "text",
+          "data": [
+            "mean",
+            "median"
+          ],
+          "default": "mean",
+          "output": false,
+          "optional": false
+        },
+        {
+          "variable": "Min_ws",
+          "label": "Moving window size (m)",
+          "description": "Diameter of the circular moving window in metres, converted to the DTM's map units. It must be at least twice the cell size (a window 3 cells across).",
+          "type": "number",
+          "subtype": "float",
+          "default": 3.0,
+          "output": false,
+          "optional": false
+        },
+        {
+          "variable": "merge_output",
+          "label": "Merge into one raster",
+          "description": "For a folder of DTM files: true writes one normalized DTM over all of them, named after the folder, and also the one per DTM file, each smoothed once for both; false writes only the one per DTM file, on its grid. The values are the same either way. A single DTM file always gives one output.",
+          "type": "list",
+          "subtype": "bool",
+          "data": [
+            true,
+            false
+          ],
+          "default": false,
+          "output": false,
+          "optional": true
+        },
+        {
+          "variable": "tile_size",
+          "label": "Tile size (cells)",
+          "description": "The DTM is read in square tiles of this many cells per side, one after another; each reads a buffer of the window's radius, so the tiles join with the same values as the whole DTM at once. Smaller tiles use less memory.",
+          "type": "number",
+          "subtype": "int",
+          "default": 2000,
+          "output": false,
+          "optional": true
+        }
+      ]
+    }
+  ]
+}

@@ -55,17 +55,13 @@ jobs:
           printf 'release_tag=%s\npublish=%s\n' "$tag" "$publish" >> "$GITHUB_OUTPUT"
           printf '### Publishing source\n\n- Mode: `%s`\n- Tag: `%s`\n- Source commit: `%s`\n- Workflow commit: `%s`\n' \
             "$mode" "${tag:-none}" "$source_sha" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
-      - name: Set release version
-        if: steps.source.outputs.publish == 'true'
-        env:
-          RELEASE_TAG: ${{ steps.source.outputs.release_tag }}
-        run: echo "SETUPTOOLS_SCM_PRETEND_VERSION=$RELEASE_TAG" >> "$GITHUB_ENV"
       - name: Install build tools
-        run: pip install build twine hatch-vcs
+        run: pip install build twine
       - name: Build package
         run: python -m build
       - name: Check package metadata
         run: python -m twine check --strict dist/*
+      # the version comes from beratools/__init__.py; a tag that doesn't match it stops the release
       - name: Verify release package version
         if: steps.source.outputs.publish == 'true'
         env:

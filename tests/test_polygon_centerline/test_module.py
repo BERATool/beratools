@@ -3,9 +3,9 @@ import logging
 import pytest
 from shapely.geometry import Point, Polygon
 
+import beratools.external.polygon_centerline._src as src_module
 from beratools.external.polygon_centerline import get_centerline
 from beratools.external.polygon_centerline.exceptions import CenterlineError
-import beratools.external.polygon_centerline._src as src_module
 
 
 def test_centerline(footprint_shape):

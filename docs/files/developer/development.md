@@ -40,7 +40,7 @@ A manual conda environment setup for local development (without using environmen
 1. Install dependencies individually:
 
    ```bash
-   conda install -c conda-forge dask "gdal>=3.12,<4" geopandas networkit "pyogrio>=0.12.0" pyqt "rasterio>=1.5.0" "scikit-image>=0.24.0" tqdm xarray-spatial
+   conda install -c conda-forge dask "gdal>=3.12,<4" geopandas networkit "pyogrio>=0.12.0" pyqt "rasterio>=1.5.0" "scikit-image>=0.24.0" tqdm xarray-spatial numba
    ```
 
 This approach avoids installing the released beratools package and uses only the dependencies listed in [`environment.yml`](https://github.com/BERATool/beratools/blob/main/environment.yml).
@@ -57,6 +57,20 @@ Activate your conda or pixi environment, then run:
    ```
 
 The editable mode (`-e`) allows you to make changes to the source code and have them reflected immediately without needing to reinstall the package.
+
+### R for the PC2Products tools
+
+`environment.yml` and `pixi.toml` include R 4.5.x and rpy2 for the PC2Products (LiDAR) tools; the
+R packages are installed from CRAN by the tools the first time they run. To install every R package
+up front and check that they load, run:
+
+```bash
+python -m pytest beratools/modules/pc2products/tests/test_r_environment.py -v
+```
+
+On Linux, CRAN packages such as `sf` and `terra` are compiled from source, which needs the GDAL, GEOS,
+PROJ and udunits development libraries (for example `libgdal-dev libgeos-dev libproj-dev libudunits2-dev`
+on Ubuntu). See [Installation](../user/installation.md#r-for-the-pc2products-lidar-tools).
 
 ## Testing your changes
 

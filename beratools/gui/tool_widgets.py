@@ -16,6 +16,7 @@ Description:
 import json
 import sys
 from collections import OrderedDict
+from datetime import datetime
 from pathlib import Path
 
 import pyogrio
@@ -49,6 +50,7 @@ class ToolWidgets(QtWidgets.QWidget):
         self.widget_list = []
         self.ui_widget_list = []
         self.widgets_by_variable = {}
+        self.argument_errors = []
         self._depends_on_specs = {}
         self._inline_controllers = {}
         self.setWindowTitle("Tool widgets")
@@ -72,22 +74,26 @@ class ToolWidgets(QtWidgets.QWidget):
         self.setLayout(layout)
 
     def get_widgets_arguments(self):
+        """
+        Return the tool arguments, or None if any are missing.
+
+        The reasons for a None result are left in ``self.argument_errors`` so that the main window
+        can show them in its output panel.
+        """
         args = {}
-        param_missing = False
+        self.argument_errors = []
         for widget in self.widget_list:
             if getattr(widget, "missing_input_error", ""):
-                print(f"[Missing input]: {widget.name}: {widget.missing_input_error}")
-                param_missing = True
+                self.argument_errors.append(f"[Missing input]: {widget.name}: {widget.missing_input_error}")
                 continue
             v = widget.get_value()
             # get_value() returns {variable: ""} for an empty field, which is truthy
             if v and (widget.optional or not self._is_empty_value(widget, v.get(widget.variable))):
                 args.update(v)
             else:
-                print(f"[Missing argument]: {widget.name} not specified.", "missing")
-                param_missing = True
+                self.argument_errors.append(f"[Missing argument]: {widget.name} not specified.")
 
-        if param_missing:
+        if self.argument_errors:
             args = None
 
         return args
@@ -110,12 +116,18 @@ class ToolWidgets(QtWidgets.QWidget):
                 widget.combobox.currentIndexChanged.connect(callback)
             elif isinstance(widget, NumericInput) and widget.data_input is not None:
                 widget.data_input.valueChanged.connect(callback)
+            elif isinstance(widget, TextInput):
+                widget.line_edit.textChanged.connect(callback)
+            elif isinstance(widget, FieldSelector):
+                widget.combobox.currentTextChanged.connect(callback)
             elif isinstance(widget, FileSelector):
                 widget.in_file.textChanged.connect(callback)
                 widget.layer_combo.currentTextChanged.connect(callback)
+            elif isinstance(widget, MultiFileSelector):
+                widget.files_changed.connect(callback)
 
     def create_widgets(self, tool_args):
-        valid_types = {"number", "file", "list", "text", "directory"}
+        valid_types = {"number", "file", "files", "list", "text", "directory"}
         for p in tool_args:
             # Validate parameter type is not a subtype value
             sub_type = p.get("type", None)
@@ -127,10 +139,12 @@ class ToolWidgets(QtWidgets.QWidget):
             pt = p["parameter_type"]
             widget = None
 
-            if "ExistingFile" in pt or "NewFile" in pt or "Directory" in pt:
+            if pt == "Text":
+                widget = FieldSelector(json_str) if p.get("field_of") else TextInput(json_str)
+            elif "ExistingFile" in pt or "NewFile" in pt or "Directory" in pt:
                 widget = FileSelector(json_str, None, bt_data_obj=self.bt_data)
             elif "FileList" in pt:
-                widget = MultiFileSelector(json_str, None)
+                widget = MultiFileSelector(json_str, None, bt_data_obj=self.bt_data)
             elif "Boolean" in pt:
                 widget = BooleanInput(json_str)
             elif "OptionList" in pt:
@@ -189,14 +203,25 @@ class ToolWidgets(QtWidgets.QWidget):
 
             self.widget_list.append(widget)
 
+        self._bind_field_selectors()
         self._configure_widget_dependencies()
+
+    def _bind_field_selectors(self):
+        for widget in self.widget_list:
+            if not isinstance(widget, FieldSelector):
+                continue
+            source = self.widgets_by_variable.get(widget.field_of)
+            if isinstance(source, FileSelector):
+                widget.bind_source(source)
+            else:
+                print(f"[Warning] Field list for '{widget.variable}' needs file input '{widget.field_of}'.")
 
     @classmethod
     def _is_empty_value(cls, widget, value):
         # an output with a layer but no path encodes as "|layer", so check the path itself
         if isinstance(widget, FileSelector):
             return not cls._extract_file_selector_path(value)
-        return value is None or value == ""
+        return value is None or value == "" or value == []
 
     @staticmethod
     def _extract_file_selector_path(value):
@@ -271,18 +296,21 @@ class ToolWidgets(QtWidgets.QWidget):
 
             if missing_vars:
                 print(
-                    f"[Warning] Missing depends_on controller(s) {missing_vars} for '{widget.variable}'. Widget will remain visible."
+                    f"[Warning] Missing depends_on controller(s) {missing_vars} for '{widget.variable}'. "
+                    "Widget will remain visible."
                 )
                 continue
 
             if mode == "inline":
                 if "conditions" in depends_on or len(controller_vars) != 1:
                     print(
-                        f"[Warning] Inline depends_on for '{widget.variable}' requires exactly one controller variable. Widget remains separate."
+                        f"[Warning] Inline depends_on for '{widget.variable}' requires exactly one "
+                        "controller variable. Widget remains separate."
                     )
                 elif controller_vars[0] in self._inline_controllers:
                     print(
-                        f"[Warning] Multiple inline dependents for '{controller_vars[0]}' are not supported. '{widget.variable}' remains separate."
+                        f"[Warning] Multiple inline dependents for '{controller_vars[0]}' are not supported. "
+                        f"'{widget.variable}' remains separate."
                     )
                 elif self._attach_inline_widget(controller_widgets[0], widget):
                     self._inline_controllers[controller_vars[0]] = widget.variable
@@ -296,10 +324,12 @@ class ToolWidgets(QtWidgets.QWidget):
         self._update_dependency_states()
 
     def _align_all_labels(self):
-        """Set every widget's label (QLabel or QCheckBox) to the same fixed width
+        """
+        Set every widget's label (QLabel or QCheckBox) to the same fixed width
         so that all input controls start at the same horizontal position.
         Inline widgets are skipped — their label is hidden and alignment is
-        governed by the controller checkbox they are embedded in."""
+        governed by the controller checkbox they are embedded in.
+        """
         inlined_vars = set(self._inline_controllers.values())
         anchor_width = BT_LABEL_MIN_WIDTH
         checkbox_indicator_overhead = 0
@@ -382,8 +412,23 @@ class ToolWidgets(QtWidgets.QWidget):
                 widget._depends_on_signal_connected = True
                 return
 
+        if isinstance(widget, TextInput):
+            widget.line_edit.textChanged.connect(callback)
+            widget._depends_on_signal_connected = True
+            return
+
+        if isinstance(widget, FieldSelector):
+            widget.combobox.currentTextChanged.connect(callback)
+            widget._depends_on_signal_connected = True
+            return
+
         if isinstance(widget, FileSelector):
             widget.in_file.textChanged.connect(callback)
+            widget._depends_on_signal_connected = True
+            return
+
+        if isinstance(widget, MultiFileSelector):
+            widget.files_changed.connect(callback)
             widget._depends_on_signal_connected = True
 
     def _get_widget_value(self, variable):
@@ -469,6 +514,29 @@ def get_layers(gpkg_file):
 _layers_cache = {}
 
 
+def file_type_filter(file_type):
+    """Return the file dialog name filter for a parameter subtype such as "raster" or "lidar"."""
+    if file_type == "raster":
+        return """Tiff raster files (*.tif *.tiff);;
+                                Other raster files (*.dep *.bil *.flt *.sdat *.asc *grd *.img *.vrt *.adf)"""
+    if file_type == "lidar":
+        return "LiDAR files (*.las *.zlidar *.laz *.zip)"
+    if file_type == "vector":
+        return """GeoPackage (*.gpkg);;
+                                     Shapefiles (*.shp)"""
+    if file_type == "text":
+        return "Text files (*.txt);; all files (*.*)"
+    if file_type == "csv":
+        return "CSV files (*.csv);; all files (*.*)"
+    if file_type == "dat":
+        return "Binary data files (*.dat);; all files (*.*)"
+    if file_type == "html":
+        return "HTML files (*.html)"
+    if file_type == "json":
+        return "JSON files (*.json)"
+    return "All files (*.*)"
+
+
 def _read_layers(gpkg_file):
     try:
         # Get the list of layers and their geometry types from the GeoPackage file
@@ -514,7 +582,6 @@ class FileSelector(QtWidgets.QWidget):
         self._loading = True
         self.parse_params(json_str)
         self.initialize_values()
-        self.handle_vector_io()
         self.setup_ui()
         self._loading = False
 
@@ -530,6 +597,10 @@ class FileSelector(QtWidgets.QWidget):
         self.is_directory = False
         if isinstance(self.parameter_type, dict):
             self.is_directory = "Directory" in self.parameter_type
+        # an input file parameter that also takes a folder (of such files)
+        self.allow_directory = (
+            bool(params.get("allow_directory")) and not self.is_directory and not self.output
+        )
 
         self.file_type = ""
         if "ExistingFile" in self.parameter_type:
@@ -567,24 +638,6 @@ class FileSelector(QtWidgets.QWidget):
         else:
             self.value = self.saved_value if self.saved_value is not None else self.default_value
 
-    def handle_vector_io(self):
-        if not self.is_vector:
-            return
-        path = self.value["path"]
-        layer = self.value["layer"]
-        ext = Path(path).suffix.lower().replace(".", "")
-        if ext not in self.VECTOR_FORMATS:
-            return
-        if self.output:
-            # Output: preserve path/layer even if file doesn't exist
-            pass
-        else:
-            # Input: keep a saved file that no longer exists; it is flagged in the form
-            if not Path(path).exists():
-                return
-            elif ext == "gpkg" and layer and self._missing_gpkg_layer(path, layer):
-                print(f"[Error] Invalid Layer: Layer '{layer}' not found in file: {path}")
-
     def setup_ui(self):
         self.layout = QtWidgets.QHBoxLayout()
         self.label = QtWidgets.QLabel(self.name)
@@ -595,6 +648,11 @@ class FileSelector(QtWidgets.QWidget):
             self.in_file = QtWidgets.QLineEdit(self.value)
         self.btn_select = QtWidgets.QPushButton("...")
         self.btn_select.clicked.connect(self.select_file)
+        self.btn_select_folder = None
+        if self.allow_directory:
+            self.btn_select_folder = QtWidgets.QPushButton("Folder...")
+            self.btn_select_folder.setToolTip("Select a folder instead of a file")
+            self.btn_select_folder.clicked.connect(self.select_input_folder)
         self.layer_combo = QtWidgets.QComboBox()
         self.layer_combo.setSizeAdjustPolicy(QtWidgets.QComboBox.AdjustToContents)
         self.layer_combo.setSizePolicy(QtWidgets.QSizePolicy.Maximum, QtWidgets.QSizePolicy.Fixed)
@@ -608,6 +666,8 @@ class FileSelector(QtWidgets.QWidget):
         self.layout.addWidget(self.in_file, 1)
         self.layout.addWidget(self.layer_combo, 0)
         self.layout.addWidget(self.btn_select)
+        if self.btn_select_folder is not None:
+            self.layout.addWidget(self.btn_select_folder)
         self.setLayout(self.layout)
         # Populate combo box if vector and file exists
         if self.is_vector and self.value["path"] and Path(self.value["path"]).exists():
@@ -852,26 +912,7 @@ class FileSelector(QtWidgets.QWidget):
                 return type_val[0]
             return type_val
 
-        file_types = "All files (*.*)"
-        ft = get_first_type(self.file_type)
-        if ft == "raster":
-            file_types = """Tiff raster files (*.tif *.tiff);; 
-                                Other raster files (*.dep *.bil *.flt *.sdat *.asc *grd)"""
-        elif ft == "lidar":
-            file_types = "LiDAR files (*.las *.zlidar *.laz *.zip)"
-        elif ft == "vector":
-            file_types = """GeoPackage (*.gpkg);;
-                                     Shapefiles (*.shp)"""
-        elif ft == "text":
-            file_types = "Text files (*.txt);; all files (*.*)"
-        elif ft == "csv":
-            file_types = "CSV files (*.csv);; all files (*.*)"
-        elif ft == "dat":
-            file_types = "Binary data files (*.dat);; all files (*.*)"
-        elif ft == "html":
-            file_types = "HTML files (*.html)"
-        elif ft == "json":
-            file_types = "JSON files (*.json)"
+        file_types = file_type_filter(get_first_type(self.file_type))
 
         # Check for GeoPackage/Shapefile first in filter order by current value
         if isinstance(self.value, str) and self.value.lower().endswith(".gpkg"):
@@ -993,6 +1034,14 @@ class FileSelector(QtWidgets.QWidget):
         except Exception as e:
             print(e)
             print("[Error] Could not find the selected file.")
+    def select_input_folder(self):
+        """Pick a folder for a file parameter that also takes one (allow_directory)."""
+        start_dir, _ = self._resolve_dialog_start_directory(self.in_file.text())
+        folder = QtWidgets.QFileDialog.getExistingDirectory(self, "Select Folder", str(start_dir))
+        if folder:
+            self.set_value(folder)
+            self._save_last_browse_dir(folder)
+
     def select_directory(self):
         if self.is_directory:
             start_dir, _ = self._resolve_dialog_start_directory(self.in_file.text())
@@ -1111,7 +1160,8 @@ class FileSelector(QtWidgets.QWidget):
             self._loading = loading
 
     def _set_value(self, value):
-        if self.is_directory:
+        if self.is_directory or (self.allow_directory and isinstance(value, str) and value
+                                 and Path(value).is_dir()):
             self.value = value
             self.in_file.setText(value)
             self.in_file.setToolTip(value)
@@ -1148,7 +1198,7 @@ class FileSelector(QtWidgets.QWidget):
                 self.value = value
                 self.in_file.setText(self.value)
                 self.in_file.setToolTip(self.value)
-            except Exception as e:
+            except Exception:
                 # do nothing if first time initialize the tool with no previous values
                 self.value = ""
                 self.in_file.setText(self.value)
@@ -1208,6 +1258,147 @@ class FileSelector(QtWidgets.QWidget):
         self.set_value(default_value)
 
 
+class MultiFileSelector(QtWidgets.QWidget):
+    """Widget for an input that takes several existing files; its value is a list of paths."""
+
+    files_changed = QtCore.pyqtSignal()
+    VISIBLE_ROWS = 4
+
+    def __init__(self, json_str, parent=None, bt_data_obj=None):
+        super(MultiFileSelector, self).__init__(parent)
+        params = json.loads(json_str)
+        self.bt_data = bt_data_obj
+        self.name = params["name"]
+        self.description = params["description"]
+        self.variable = params["variable"]
+        self.parameter_type = params["parameter_type"]
+        self.optional = params["optional"]
+        self.default_value = self._as_list(params["default_value"])
+        file_type = parse_subtype_tokens(self.parameter_type.get("FileList", []))
+        self.file_type = file_type[0] if file_type else ""
+        self.missing_input_error = ""
+
+        self.label = QtWidgets.QLabel(self.name)
+        self.label.setMinimumWidth(200)
+        self.label.setAlignment(QtCore.Qt.AlignLeft | QtCore.Qt.AlignTop)
+        self.file_list = QtWidgets.QListWidget()
+        self.file_list.setSelectionMode(QtWidgets.QAbstractItemView.ExtendedSelection)
+        row_height = self.file_list.fontMetrics().height() + 4
+        self.file_list.setMaximumHeight(row_height * self.VISIBLE_ROWS + 2 * self.file_list.frameWidth())
+        self.btn_add = QtWidgets.QPushButton("Add...")
+        self.btn_add.clicked.connect(self.select_files)
+        self.btn_remove = QtWidgets.QPushButton("Remove")
+        self.btn_remove.clicked.connect(self.remove_selected)
+        self.btn_clear = QtWidgets.QPushButton("Clear")
+        self.btn_clear.clicked.connect(self.clear)
+        for w in (self.label, self.file_list, self.btn_add):
+            w.setToolTip(self.description)
+        self.btn_remove.setToolTip("Remove the selected files from the list")
+        self.btn_clear.setToolTip("Remove all files from the list")
+
+        buttons = QtWidgets.QVBoxLayout()
+        buttons.setAlignment(QtCore.Qt.AlignTop)
+        for btn in (self.btn_add, self.btn_remove, self.btn_clear):
+            buttons.addWidget(btn)
+        self.layout = QtWidgets.QHBoxLayout()
+        self.layout.addWidget(self.label)
+        self.layout.addWidget(self.file_list, 1)
+        self.layout.addLayout(buttons)
+        self.setLayout(self.layout)
+
+        saved = params.get("saved_value")
+        self.set_value(saved if saved not in (None, "", []) else self.default_value)
+
+    @staticmethod
+    def _as_list(value):
+        """Return value as a list of paths; a single path string becomes a one-item list."""
+        if value is None or value == "":
+            return []
+        if isinstance(value, str):
+            return [value]
+        return [str(v) for v in value if v]
+
+    @property
+    def value(self):
+        return [self.file_list.item(i).text() for i in range(self.file_list.count())]
+
+    def set_inline_mode(self, unit=""):
+        self.label.setVisible(False)
+        self.layout.setContentsMargins(0, 0, 0, 0)
+
+    def add_files(self, paths):
+        existing = set(self.value)
+        added = False
+        for path in self._as_list(paths):
+            if path not in existing:
+                self.file_list.addItem(path)
+                existing.add(path)
+                added = True
+        if added:
+            self._value_changed()
+
+    def remove_selected(self):
+        rows = sorted((self.file_list.row(item) for item in self.file_list.selectedItems()), reverse=True)
+        for row in rows:
+            self.file_list.takeItem(row)
+        if rows:
+            self._value_changed()
+
+    def clear(self):
+        if self.file_list.count():
+            self.file_list.clear()
+            self._value_changed()
+
+    def _value_changed(self):
+        self._update_missing_input_warning()
+        self.files_changed.emit()
+
+    def _update_missing_input_warning(self):
+        missing = [p for p in self.value if not Path(p).is_file()]
+        self.missing_input_error = f"file not found: {', '.join(missing)}" if missing else ""
+        for i in range(self.file_list.count()):
+            item = self.file_list.item(i)
+            if item.text() in missing:
+                item.setForeground(QtCore.Qt.red)
+                item.setToolTip("File not found")
+            else:
+                item.setData(QtCore.Qt.ForegroundRole, None)  # back to the palette's text colour
+                item.setToolTip(item.text())
+
+    def _start_directory(self):
+        if self.bt_data:
+            last_browse_dir = self.bt_data.get_last_browse_dir()
+            if last_browse_dir and Path(last_browse_dir).expanduser().is_dir():
+                return Path(last_browse_dir).expanduser()
+        for path in reversed(self.value):
+            parent = Path(path).expanduser().parent
+            if parent.is_dir():
+                return parent
+        return Path.home()
+
+    def select_files(self):
+        file_names, _ = QtWidgets.QFileDialog.getOpenFileNames(
+            self, "Select Files", str(self._start_directory()), file_type_filter(self.file_type)
+        )
+        if not file_names:
+            return
+        self.add_files(file_names)
+        if self.bt_data:
+            self.bt_data.set_last_browse_dir(str(Path(file_names[-1]).parent))
+
+    def set_value(self, value):
+        self.file_list.clear()
+        self.add_files(value)
+        self._update_missing_input_warning()
+
+    def set_default_value(self):
+        self.set_value(self.default_value)
+        self.files_changed.emit()
+
+    def get_value(self):
+        return {self.variable: self.value}
+
+
 class OptionsInput(QtWidgets.QWidget):
     """OptionsInput class for creating option selection widgets."""
 
@@ -1241,6 +1432,9 @@ class OptionsInput(QtWidgets.QWidget):
         if self.option_list:
             # convert to strings
             self.option_list = [str(item) for item in self.option_list]
+        # a saved value from an older tool version may no longer be an option
+        if str(self.value) not in self.option_list:
+            self.value = self.default_value
 
         values = ()
         for v in self.option_list:
@@ -1269,6 +1463,8 @@ class OptionsInput(QtWidgets.QWidget):
         self.value = self.option_list[i]
 
     def set_value(self, value):
+        if str(value) not in self.option_list:
+            return
         self.value = value
         for v in self.option_list:
             if value == v:
@@ -1282,6 +1478,200 @@ class OptionsInput(QtWidgets.QWidget):
 
     def get_value(self):
         return {self.variable: self.value}
+
+
+class TextInput(QtWidgets.QWidget):
+    """TextInput class for creating free text widgets, such as field names."""
+
+    def __init__(self, json_str, parent=None):
+        super(TextInput, self).__init__(parent)
+        params = json.loads(json_str)
+        self.name = params["name"]
+        self.description = params["description"]
+        self.variable = params["variable"]
+        self.parameter_type = params["parameter_type"]
+        self.optional = params["optional"]
+        self.default_value = "" if params["default_value"] is None else str(params["default_value"])
+        self.value = self.default_value
+        if params.get("saved_value") is not None:
+            self.value = str(params["saved_value"])
+
+        self.label = QtWidgets.QLabel(self.name)
+        self.label.setMinimumWidth(BT_LABEL_MIN_WIDTH)
+        self.line_edit = QtWidgets.QLineEdit(self.value)
+        self.line_edit.textChanged.connect(self.update_value)
+        self.label.setToolTip(self.description)
+        self.line_edit.setToolTip(self.description)
+
+        self.layout = QtWidgets.QHBoxLayout()
+        self.layout.addWidget(self.label)
+        self.layout.addWidget(self.line_edit, 1)
+        self.setLayout(self.layout)
+
+    def set_inline_mode(self, unit=""):
+        self.label.setVisible(False)
+        self.label.setMinimumWidth(0)
+        self.label.setMaximumWidth(0)
+        self.layout.setContentsMargins(0, 0, 0, 0)
+
+    def update_value(self, text):
+        self.value = text
+
+    def set_value(self, value):
+        self.line_edit.setText("" if value is None else str(value))
+
+    def set_default_value(self):
+        self.line_edit.setText(self.default_value)
+
+    def get_value(self):
+        return {self.variable: self.value.strip()}
+
+
+class FieldSelector(QtWidgets.QWidget):
+    """FieldSelector class for choosing a field of the vector layer picked in another parameter."""
+
+    WARNING_STYLE = "QComboBox { background-color: #fff3cd; }"
+    ERROR_STYLE = "QComboBox { background-color: #f8d7da; }"
+
+    def __init__(self, json_str, parent=None):
+        super(FieldSelector, self).__init__(parent)
+        params = json.loads(json_str)
+        self.name = params["name"]
+        self.description = params["description"]
+        self.variable = params["variable"]
+        self.parameter_type = params["parameter_type"]
+        self.optional = params["optional"]
+        self.field_of = params["field_of"]
+        self.field_check = params.get("field_check", "")
+        self.default_value = "" if params["default_value"] is None else str(params["default_value"])
+        self.value = self.default_value
+        if params.get("saved_value") is not None:
+            self.value = str(params["saved_value"])
+        self.source = None
+        self.fields = []
+        self.missing_input_error = ""
+        self._year_checks = {}
+
+        self.label = QtWidgets.QLabel(self.name)
+        self.label.setMinimumWidth(BT_LABEL_MIN_WIDTH)
+        self.combobox = QtWidgets.QComboBox()
+        self.combobox.setEditable(True)
+        self.combobox.setInsertPolicy(QtWidgets.QComboBox.NoInsert)
+        self.combobox.setMinimumWidth(BT_NUMERIC_BOX_WIDTH)
+        self.combobox.setEditText(self.value)
+        self.combobox.currentTextChanged.connect(self.update_value)
+        self.status = QtWidgets.QLabel()
+        self.status.setWordWrap(True)
+        self.status.setVisible(False)
+        self.label.setToolTip(self.description)
+        self.combobox.setToolTip(self.description)
+
+        self.layout = QtWidgets.QHBoxLayout()
+        self.layout.addWidget(self.label)
+        self.layout.addWidget(self.combobox)
+        self.layout.addWidget(self.status, 1)
+        self.setLayout(self.layout)
+
+    def set_inline_mode(self, unit=""):
+        self.label.setVisible(False)
+        self.label.setMinimumWidth(0)
+        self.label.setMaximumWidth(0)
+        self.layout.setContentsMargins(0, 0, 0, 0)
+
+    def bind_source(self, source):
+        """List the fields of the layer chosen in `source`, a FileSelector, and follow its changes."""
+        self.source = source
+        source.in_file.textChanged.connect(self.refresh_fields)
+        source.layer_combo.currentTextChanged.connect(self.refresh_fields)
+        self.refresh_fields()
+
+    def _source_path_layer(self):
+        if self.source is None:
+            return "", None
+        encoded = self.source.get_value().get(self.source.variable, "")
+        if not isinstance(encoded, str) or not encoded:
+            return "", None
+        path, _, layer = encoded.partition("|")
+        return path, layer or None
+
+    def refresh_fields(self, *_):
+        path, layer = self._source_path_layer()
+        fields = []
+        if path and Path(path).is_file():
+            try:
+                fields = [str(field) for field in pyogrio.read_info(path, layer=layer)["fields"]]
+            except Exception as e:
+                print(f"[Error] Could not read fields from {path}: {e}")
+        self.fields = fields
+
+        current = self.value
+        self.combobox.blockSignals(True)
+        self.combobox.clear()
+        self.combobox.addItems(fields)
+        index = self.combobox.findText(current)
+        if index >= 0:
+            self.combobox.setCurrentIndex(index)
+        else:
+            self.combobox.setEditText(current)
+        self.combobox.blockSignals(False)
+        self.check_field()
+
+    def check_field(self):
+        """Flag a field missing from the layer, or (for year fields) one without usable years."""
+        error, warning = "", ""
+        field = self.value.strip()
+        if self.fields:
+            if not field:
+                if not self.optional:
+                    error = "Select a field."
+            elif field not in self.fields:
+                error = f"Field '{field}' is not in the layer."
+            elif self.field_check == "year":
+                error, warning = self._check_year_field(field)
+        self._show_status(error, warning)
+
+    def _check_year_field(self, field):
+        from beratools.utility.field_checks import check_year_values
+
+        path, layer = self._source_path_layer()
+        key = (path, layer, field)
+        if key not in self._year_checks:
+            try:
+                table = pyogrio.read_dataframe(path, layer=layer, columns=[field], read_geometry=False)
+                error, warning = check_year_values(table[field], datetime.now().year)
+                error = f"Field '{field}' {error}." if error else ""
+                warning = f"Field '{field}': {warning}." if warning else ""
+            except Exception as e:
+                error, warning = f"Could not read field '{field}': {e}", ""
+            self._year_checks[key] = (error, warning)
+        return self._year_checks[key]
+
+    def _show_status(self, error, warning):
+        self.missing_input_error = error
+        message = error or warning
+        self.combobox.setStyleSheet(self.ERROR_STYLE if error else self.WARNING_STYLE if warning else "")
+        self.combobox.setToolTip(message or self.description)
+        self.status.setText(message)
+        self.status.setVisible(bool(message))
+
+    def update_value(self, text):
+        self.value = text
+        self.check_field()
+
+    def set_value(self, value):
+        text = "" if value is None else str(value)
+        index = self.combobox.findText(text)
+        if index >= 0:
+            self.combobox.setCurrentIndex(index)
+        else:
+            self.combobox.setEditText(text)
+        self.update_value(text)
+
+    def set_default_value(self):
+        self.set_value(self.default_value)
+
+    def get_value(self):
+        return {self.variable: self.value.strip()}
 
 
 class NumericInput(QtWidgets.QWidget):
@@ -1534,3 +1924,4 @@ if __name__ == "__main__":
     )
     dlg.show()
     sys.exit(app.exec_())
+

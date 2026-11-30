@@ -1,64 +1,65 @@
-import logging
+"""The version the GUI shows: beratools.__version__, with the git revision in a source checkout."""
 
 from packaging.version import Version
+
+import beratools
 from beratools.gui import bt_data
 
 
-class _FakeDist:
-    def __init__(self, version, path):
-        self.version = version
-        self._path = path
-        self.metadata = {"Name": "BERATools"}
-
-
-def test_get_app_version_info_prefers_metadata(monkeypatch):
+def _no_git(monkeypatch, checkout):
     monkeypatch.delenv("BERATOOLS_APP_VERSION", raising=False)
-    monkeypatch.setattr(bt_data, "_resolve_metadata_version", lambda: "1.2.3")
-    monkeypatch.setattr(bt_data, "_run_git_command", lambda *args, **kwargs: "v9.9.9-1-gabc123")
-
-    info = bt_data.get_app_version_info()
-
-    assert info["version"] == "1.2.3"
-    assert info["short_version"] == "1.2.3"
-    assert info["is_release"] is True
-
-
-def test_get_app_version_info_handles_no_git(monkeypatch):
-    monkeypatch.delenv("BERATOOLS_APP_VERSION", raising=False)
-    monkeypatch.setattr(bt_data, "_resolve_metadata_version", lambda: None)
+    monkeypatch.setattr(bt_data, "_is_git_checkout", lambda repo_root: checkout)
     monkeypatch.setattr(bt_data, "_run_git_command", lambda *args, **kwargs: None)
 
-    info = bt_data.get_app_version_info()
 
-    assert info["version"] != ""
-    assert "short_version" in info
-    assert "is_release" in info
+def test_version_is_a_valid_release_number():
+    # one place sets it (see pyproject.toml); the packages, the About box and requires_frame read it
+    version = Version(beratools.__version__)
+    assert not (version.is_devrelease or version.is_postrelease or version.local)
 
 
-def test_get_app_version_info_from_git_describe_ahead(monkeypatch):
-    def _fake_run_git(command, **_kwargs):
-        if command[:2] == ["git", "describe"]:
-            return "v1.2.3-4-gabc123"
-        if command[:2] == ["git", "rev-parse"]:
-            return "abc123"
-        return None
-
-    monkeypatch.delenv("BERATOOLS_APP_VERSION", raising=False)
-    monkeypatch.setattr(bt_data, "_resolve_metadata_version", lambda: None)
-    monkeypatch.setattr(bt_data, "_run_git_command", _fake_run_git)
+def test_installed_copy_shows_the_version(monkeypatch):
+    # the Windows installer's copy and a wheel have no .git beside them
+    _no_git(monkeypatch, checkout=False)
+    monkeypatch.setattr(beratools, "__version__", "7.6.5")
 
     info = bt_data.get_app_version_info()
 
-    assert info["version"] == "1.2.3+4.gabc123"
-    assert info["short_version"] == "1.2.3"
-    assert info["git_revision"] == "abc123"
+    assert info == {"version": "7.6.5", "short_version": "7.6.5", "git_revision": None, "is_release": True}
+
+
+def test_source_checkout_adds_the_git_revision(monkeypatch):
+    # the code in a checkout may be ahead of the version it says
+    _no_git(monkeypatch, checkout=True)
+    monkeypatch.setattr(bt_data, "_run_git_command", lambda *args, **kwargs: "ABC1234")
+    monkeypatch.setattr(beratools, "__version__", "7.6.5")
+
+    info = bt_data.get_app_version_info()
+
+    assert info == {
+        "version": "7.6.5+gabc1234",
+        "short_version": "7.6.5",
+        "git_revision": "abc1234",
+        "is_release": False,
+    }
+
+
+def test_source_checkout_without_git_shows_the_version(monkeypatch):
+    # .git is there but git itself isn't installed or fails
+    _no_git(monkeypatch, checkout=True)
+    monkeypatch.setattr(beratools, "__version__", "7.6.5")
+
+    info = bt_data.get_app_version_info()
+
+    assert info["version"] == "7.6.5"
+    assert info["git_revision"] is None
     assert info["is_release"] is False
 
 
-def test_get_app_version_info_prefers_runtime_override(monkeypatch):
+def test_runtime_override_wins(monkeypatch):
     monkeypatch.setenv("BERATOOLS_APP_VERSION", "3.4.5")
-    monkeypatch.setattr(bt_data, "_resolve_metadata_version", lambda: "1.2.3")
-    monkeypatch.setattr(bt_data, "_run_git_command", lambda *args, **kwargs: "v9.9.9-1-gabc123")
+    monkeypatch.setattr(bt_data, "_is_git_checkout", lambda repo_root: True)
+    monkeypatch.setattr(bt_data, "_run_git_command", lambda *args, **kwargs: "abc1234")
 
     info = bt_data.get_app_version_info()
 
@@ -66,44 +67,9 @@ def test_get_app_version_info_prefers_runtime_override(monkeypatch):
     assert info["short_version"] == "3.4.5"
 
 
-def test_resolve_metadata_version_selects_highest_and_logs_warning(monkeypatch, caplog):
-    dists = [
-        _FakeDist("0.2.5", "C:/env/site-packages/BERATools-0.2.5.dist-info"),
-        _FakeDist("0.3.3", "C:/env/site-packages/BERATools-0.3.3.dist-info"),
-    ]
-    monkeypatch.setattr(bt_data, "_iter_beratools_distributions", lambda: dists)
-
-    with caplog.at_level(logging.WARNING):
-        selected = bt_data._resolve_metadata_version()
-
-    assert selected == "0.3.3"
-    assert "multiple BERATools metadata versions" in caplog.text
-    assert "selected=0.3.3" in caplog.text
-
-
-def test_resolve_metadata_version_tie_breaks_deterministically(monkeypatch, caplog):
-    dists = [
-        _FakeDist("0.3.3", "C:/env/site-packages/z.dist-info"),
-        _FakeDist("0.3.3", "C:/env/site-packages/a.dist-info"),
-    ]
-    monkeypatch.setattr(bt_data, "_iter_beratools_distributions", lambda: dists)
-
-    with caplog.at_level(logging.WARNING):
-        selected = bt_data._resolve_metadata_version()
-
-    assert selected == "0.3.3"
-    assert "source=C:/env/site-packages/a.dist-info" in caplog.text
-
-
-def test_resolve_metadata_version_orders_release_post_dev_local(monkeypatch):
-    versions = ["1.2.3", "1.2.3.post1", "1.2.4.dev1", "1.2.3+local.1"]
-    dists = [_FakeDist(version, f"C:/env/site-packages/{i}.dist-info") for i, version in enumerate(versions)]
-    monkeypatch.setattr(bt_data, "_iter_beratools_distributions", lambda: dists)
-
-    selected = bt_data._resolve_metadata_version()
-
-    expected = max(versions, key=Version)
-    assert selected == expected
+def test_global_docs_url_is_the_frame_site():
+    # The frame's public docs site
+    assert bt_data.get_global_docs_url() == "https://beratool.github.io/beratools/"
 
 
 def test_run_git_command_uses_no_console_flag_on_windows(monkeypatch):

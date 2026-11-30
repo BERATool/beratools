@@ -19,13 +19,12 @@ import os
 import re
 import subprocess
 from collections import OrderedDict
-from importlib import metadata as importlib_metadata
 from pathlib import Path
 
 import pyogrio
-from packaging.version import InvalidVersion, Version
 
 import beratools.core.constants as bt_const
+from beratools.core.registry import get_registry, tool_script
 from beratools.gui.geometry_types import (
     format_expected_families,
     get_allowed_geometry_families,
@@ -96,168 +95,35 @@ def _resolve_git_revision(repo_root):
     return _run_git_command(["git", "rev-parse", "--short", "HEAD"], cwd=repo_root)
 
 
-def _iter_beratools_distributions():
-    for dist in importlib_metadata.distributions():
-        try:
-            dist_name = (dist.metadata.get("Name") or "").strip().lower()
-        except Exception:
-            dist_name = ""
-        if dist_name == "beratools":
-            yield dist
-
-
-def _resolve_metadata_version():
-    candidates = []
-    for dist in _iter_beratools_distributions():
-        raw_version = str(getattr(dist, "version", "")).strip()
-        if not raw_version:
-            continue
-
-        try:
-            normalized = Version(raw_version)
-        except InvalidVersion:
-            _LOG.warning("Skipping BERATools metadata entry with invalid version: %s", raw_version)
-            continue
-
-        dist_path = str(getattr(dist, "_path", ""))
-        sort_key = (dist_path, raw_version)
-        candidates.append(
-            {
-                "raw_version": raw_version,
-                "normalized": normalized,
-                "source": dist_path,
-                "sort_key": sort_key,
-            }
-        )
-
-    if candidates:
-        highest = max(item["normalized"] for item in candidates)
-        highest_candidates = [item for item in candidates if item["normalized"] == highest]
-        winner = sorted(highest_candidates, key=lambda item: item["sort_key"])[0]
-
-        if len(candidates) > 1:
-            discovered = [
-                item["raw_version"] for item in sorted(candidates, key=lambda item: item["sort_key"])
-            ]
-            _LOG.warning(
-                "Detected multiple BERATools metadata versions: %s; selected=%s (source=%s)",
-                discovered,
-                winner["raw_version"],
-                winner["source"] or "unknown",
-            )
-
-        return winner["raw_version"]
-
-    try:
-        return importlib_metadata.version("BERATools")
-    except Exception:
-        return None
-
-
-def _parse_git_version(git_describe, git_revision):
-    if git_describe:
-        describe = git_describe.strip()
-        is_dirty = describe.endswith("-dirty")
-        if is_dirty:
-            describe = describe[: -len("-dirty")]
-
-        ahead_match = re.match(r"^v?(\d+\.\d+\.\d+)-(\d+)-g([0-9a-fA-F]+)$", describe)
-        if ahead_match:
-            tag_version = ahead_match.group(1)
-            ahead_count = ahead_match.group(2)
-            revision = ahead_match.group(3).lower()
-            if ahead_count == "0" and not is_dirty:
-                return {
-                    "version": tag_version,
-                    "short_version": tag_version,
-                    "git_revision": revision,
-                    "is_release": True,
-                }
-
-            version_value = f"{tag_version}+{ahead_count}.g{revision}"
-            if is_dirty:
-                version_value = f"{version_value}.dirty"
-            return {
-                "version": version_value,
-                "short_version": tag_version,
-                "git_revision": revision,
-                "is_release": False,
-            }
-
-        tag_match = re.match(r"^v?(\d+\.\d+\.\d+)$", describe)
-        if tag_match and not is_dirty:
-            tag_version = tag_match.group(1)
-            return {
-                "version": tag_version,
-                "short_version": tag_version,
-                "git_revision": (git_revision or "").lower() or None,
-                "is_release": True,
-            }
-
-    if git_revision:
-        revision = git_revision.strip().lower()
-        return {
-            "version": f"0+g{revision}",
-            "short_version": "0",
-            "git_revision": revision,
-            "is_release": False,
-        }
-
-    return None
+def _is_git_checkout(repo_root):
+    # .git is a folder in a clone and a file in a worktree; an installed package has neither beside it
+    return (Path(repo_root) / ".git").exists()
 
 
 def get_app_version_info():
-    repo_root = Path(__file__).resolve().parents[2]
+    """
+    The version for the About dialog: beratools.__version__, the one place the version is set.
 
+    Run from a source checkout, the code may be ahead of that version, so the git revision is added
+    to it and it doesn't count as a release. BERATOOLS_APP_VERSION overrides it.
+    """
     override_version = os.getenv("BERATOOLS_APP_VERSION", "").strip()
     if override_version:
         version_info = _normalize_version_string(override_version)
         version_info["git_revision"] = _extract_git_revision_from_version(override_version)
-        _LOG.debug("Resolved app version via BERATOOLS_APP_VERSION")
         return version_info
 
-    try:
-        installed_version = _resolve_metadata_version()
-        if not installed_version:
-            raise importlib_metadata.PackageNotFoundError
-        version_info = _normalize_version_string(installed_version)
-        if not version_info["git_revision"]:
-            version_info["git_revision"] = _extract_git_revision_from_version(installed_version)
-        if not version_info["git_revision"]:
-            version_info["git_revision"] = _resolve_git_revision(repo_root)
-        _LOG.debug("Resolved app version via metadata")
-        return version_info
-    except Exception:
-        pass
+    import beratools
 
-    git_describe = _run_git_command(
-        ["git", "describe", "--tags", "--long", "--always", "--dirty"],
-        cwd=repo_root,
-    )
-    git_revision = _resolve_git_revision(repo_root)
-    git_version_info = _parse_git_version(git_describe, git_revision)
-    if git_version_info:
-        _LOG.debug("Resolved app version via git")
-        return git_version_info
-
-    try:
-        import beratools
-
-        static_version = getattr(beratools, "__version__", None)
-        if static_version:
-            version_info = _normalize_version_string(static_version)
-            _LOG.debug("Resolved app version via static __version__")
-            return version_info
-    except Exception:
-        pass
-
-    _LOG.debug("Resolved app version as unknown")
-    return {
-        "version": "unknown",
-        "short_version": "unknown",
-        "git_revision": None,
-        "is_release": False,
-    }
+    version_info = _normalize_version_string(beratools.__version__)
+    repo_root = Path(__file__).resolve().parents[2]
+    if _is_git_checkout(repo_root):
+        version_info["is_release"] = False
+        revision = _resolve_git_revision(repo_root)
+        if revision:
+            version_info["git_revision"] = revision.lower()
+            version_info["version"] = f"{version_info['version']}+g{version_info['git_revision']}"
+    return version_info
 
 
 def get_global_docs_url():
@@ -584,7 +450,7 @@ class BTData(object):
 
             if tool_type == "python":
                 tool_args = [
-                    self.work_dir.joinpath(f"tools/{tool_api}.py").as_posix(),
+                    tool_script(tool_api).as_posix(),
                     "-i", args_string,
                     "-p", str(self.get_selected_cpu_cores()),
                     "-c", CallMode.GUI,
@@ -675,12 +541,8 @@ class BTData(object):
         return self.settings_manager.get_saved_tool_params(tool_api, variable)
 
     def get_bera_tools(self):
-        tool_json_path = Path(self.current_file_path).joinpath(bt_const.ASSETS_PATH, r"beratools.json")
-        if tool_json_path.exists():
-            with open(tool_json_path, "r") as tool_json_file:
-                self.bera_tools = json.load(tool_json_file)
-        else:
-            print("Tool configuration file not exists")
+        """Merged toolbox of every module's tools.json (see core/registry.py)."""
+        self.bera_tools = get_registry().as_dict()
 
     def get_bera_tool_list(self):
         self.tools_list = []
@@ -718,7 +580,7 @@ class BTData(object):
             self.toolbox_list = []
 
     def _set_param_flag_and_saved_value(self, single_param, param, tool):
-        """Set parameter variable and load saved value if it exists in beratools.json."""
+        """Set parameter variable and load its saved value, if any."""
         saved_value = None
         if "variable" in param.keys():
             single_param["variable"] = param["variable"]
@@ -741,6 +603,8 @@ class BTData(object):
             single_param["parameter_type"] = subtypes
         elif param["type"] == "file":
             single_param["parameter_type"] = {"ExistingFile": subtypes}
+        elif param["type"] == "files":
+            single_param["parameter_type"] = {"FileList": subtypes}
         elif param["type"] == "directory":
             single_param["parameter_type"] = {"Directory": subtypes}
         else:
@@ -761,7 +625,7 @@ class BTData(object):
         Eliminates duplication across multiple methods.
 
         Returns:
-            List of parameter definitions from beratools.json, or empty list if not found.
+            List of parameter definitions from the tool's tools.json, or empty list if not found.
         """
         if self.bera_tools and "toolbox" in self.bera_tools:
             for toolbox in self.bera_tools["toolbox"]:
@@ -772,13 +636,13 @@ class BTData(object):
 
     def validate_tool_parameter(self, value, param_def):
         """
-        Validate and convert parameter to correct type based on beratools.json definition.
+        Validate and convert parameter to correct type based on its tools.json definition.
 
         Orchestrates validation by dispatching to type-specific validators.
 
         Args:
             value: The value from GUI input
-            param_def: The original parameter definition from beratools.json
+            param_def: The original parameter definition from tools.json
 
         Returns:
             Converted and validated value
@@ -787,7 +651,7 @@ class BTData(object):
             ValueError: If validation fails
         """
         # GUARD CLAUSE 1: Handle None/empty for optional parameters
-        if value is None or value == "":
+        if value is None or value == "" or value == []:
             if param_def.get("optional", False):
                 return param_def.get("default", None)
 
@@ -801,6 +665,8 @@ class BTData(object):
             return self._validate_number(value, param_def)
         elif param_type == "file":
             return self._validate_file(value, param_def)
+        elif param_type == "files":
+            return self._validate_files(value, param_def)
         elif param_type == "directory":
             return self._validate_directory(value, param_def)
         elif param_type == "text":
@@ -847,6 +713,9 @@ class BTData(object):
 
         if not file_path.exists():
             raise ValueError(f"File not found: {actual_file_path}")
+        # a file parameter with "allow_directory" also takes a folder (of such files)
+        if file_path.is_dir() and param_def.get("allow_directory"):
+            return value
         if not file_path.is_file():
             raise ValueError(f"Path is not a file: {actual_file_path}")
 
@@ -888,6 +757,17 @@ class BTData(object):
                 raise ValueError(f"Geometry mismatch: expected {expected_text}, found {detected}")
 
         return value
+
+    def _validate_files(self, value, param_def):
+        """Validate a list of input files; a single path string is taken as a one-file list."""
+        variable = param_def.get("variable", "unknown")
+        if isinstance(value, str):
+            value = [value]
+        if not isinstance(value, (list, tuple)):
+            raise ValueError(f"Parameter '{variable}' must be a list of file paths")
+        if not value and not param_def.get("optional", False):
+            raise ValueError(f"Parameter '{variable}' needs at least one file")
+        return [self._validate_file(path, param_def) for path in value]
 
     def _validate_directory(self, value, param_def):
         """Validate directory exists and is accessible."""
@@ -978,10 +858,10 @@ class BTData(object):
 
     def validate_tool_params(self, tool_name, kwargs):
         """
-        Validate and convert all tool parameters against beratools.json definitions.
+        Validate and convert all tool parameters against their tools.json definitions.
 
         Args:
-            tool_name: Tool name to lookup in beratools.json
+            tool_name: Tool name to look up in the registry
             kwargs: Dict of parameter values from GUI input
 
         Returns:
@@ -992,7 +872,7 @@ class BTData(object):
         """
         raw_params = self._find_tool_params(tool_name)
 
-        # Build a mapping of variable -> beratools.json param definition
+        # Build a mapping of variable -> tools.json param definition
         params_by_variable = {}
         for param in raw_params:
             if "variable" in param:
@@ -1005,7 +885,7 @@ class BTData(object):
                 validated_kwargs[key] = value
                 continue
 
-            # Validate tool parameters against beratools.json definitions
+            # Validate tool parameters against tools.json definitions
             if key in params_by_variable:
                 param_def = params_by_variable[key]
                 try:
@@ -1023,7 +903,7 @@ class BTData(object):
         new_param_whole = {"parameters": []}
         tool = {}
 
-        # Find tool in beratools.json
+        # Find tool in the registry
         if self.bera_tools and "toolbox" in self.bera_tools:
             for toolbox in self.bera_tools["toolbox"]:
                 for single_tool in toolbox["tools"]:
@@ -1058,9 +938,14 @@ class BTData(object):
                     single_param["depends_on"] = param["depends_on"]
                 if "unit" in param:
                     single_param["unit"] = param["unit"]
+                for key in ("field_of", "field_check"):
+                    if key in param:
+                        single_param[key] = param[key]
 
                 single_param["default_value"] = param["default"]
                 single_param["optional"] = param.get("optional", False)
+                if param.get("allow_directory"):
+                    single_param["allow_directory"] = True
 
                 new_param_whole["parameters"].append(single_param)
 

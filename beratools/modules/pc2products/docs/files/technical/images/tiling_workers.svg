@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 290" width="800" height="290" role="img" aria-label="Points read per worker for 1 to 4 workers at 11.5, 20 and 32 GB free">
+<style>@media (prefers-color-scheme: dark) { .f-panel{fill:#1a2327} .s-panel{stroke:#1a2327} .f-fg{fill:#e3eaec} .s-fg{stroke:#e3eaec} .f-muted{fill:#9aabb2} .s-muted{stroke:#9aabb2} .f-line{fill:#33434a} .s-line{stroke:#33434a} .f-accent{fill:#ec8b5e} .s-accent{stroke:#ec8b5e} .f-s500{fill:#22414a} .s-s500{stroke:#22414a} .f-s250{fill:#2f6b7a} .s-s250{stroke:#2f6b7a} .f-s125{fill:#4fa0b4} .s-s125{stroke:#4fa0b4} .f-s100{fill:#a6dbe7} .s-s100{stroke:#a6dbe7} .f-ontile{fill:#12191c} .s-ontile{stroke:#12191c} .f-buffer{fill:#8a5a3c} .s-buffer{stroke:#8a5a3c} .f-skip{fill:#2b363b} .s-skip{stroke:#2b363b} }</style>
+<rect width="800" height="290" rx="6" fill="#ffffff" stroke="#c9d3d7" class="f-panel s-line"/>
+<text x="20" y="30" font-family="'IBM Plex Sans', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="600" text-anchor="start" fill="#1b2428" class="f-fg">11.5 GB free</text>
+<text x="20" y="65" font-family="'IBM Plex Mono', Consolas, 'Roboto Mono', monospace" font-size="12" text-anchor="start" fill="#5b6a71" class="f-muted">1 worker</text>
+<rect x="20" y="72" width="175.5" height="16" fill="#b5552b" class="f-accent" />
+<text x="201.5" y="85" font-family="'IBM Plex Mono', Consolas, 'Roboto Mono', monospace" font-size="12" text-anchor="start" fill="#5b6a71" class="f-muted">19.5 bn (chosen)</text>
+<text x="20" y="117" font-family="'IBM Plex Mono', Consolas, 'Roboto Mono', monospace" font-size="12" text-anchor="start" fill="#5b6a71" class="f-muted">2 workers</text>
+<text x="20" y="136" font-family="'IBM Plex Mono', Consolas, 'Roboto Mono', monospace" font-size="12" text-anchor="start" fill="#5b6a71" class="f-muted">densest tile doesn't fit</text>
+<text x="20" y="169" font-family="'IBM Plex Mono', Consolas, 'Roboto Mono', monospace" font-size="12" text-anchor="start" fill="#5b6a71" class="f-muted">3 workers</text>
+<text x="20" y="188" font-family="'IBM Plex Mono', Consolas, 'Roboto Mono', monospace" font-size="12" text-anchor="start" fill="#5b6a71" class="f-muted">densest tile doesn't fit</text>
+<text x="20" y="221" font-family="'IBM Plex Mono', Consolas, 'Roboto Mono', monospace" font-size="12" text-anchor="start" fill="#5b6a71" class="f-muted">4 workers</text>
+<text x="20" y="240" font-family="'IBM Plex Mono', Consolas, 'Roboto Mono', monospace" font-size="12" text-anchor="start" fill="#5b6a71" class="f-muted">densest tile doesn't fit</text>
+<text x="280" y="30" font-family="'IBM Plex Sans', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="600" text-anchor="start" fill="#1b2428" class="f-fg">20 GB free</text>
+<text x="280" y="65" font-family="'IBM Plex Mono', Consolas, 'Roboto Mono', monospace" font-size="12" text-anchor="start" fill="#5b6a71" class="f-muted">1 worker</text>
+<rect x="280" y="72" width="151.2" height="16" fill="#93c3cf" class="f-s250" />
+<text x="437.2" y="85" font-family="'IBM Plex Mono', Consolas, 'Roboto Mono', monospace" font-size="12" text-anchor="start" fill="#5b6a71" class="f-muted">16.8 bn</text>
+<text x="280" y="117" font-family="'IBM Plex Mono', Consolas, 'Roboto Mono', monospace" font-size="12" text-anchor="start" fill="#5b6a71" class="f-muted">2 workers</text>
+<rect x="280" y="124" width="90.9" height="16" fill="#b5552b" class="f-accent" />
+<text x="376.9" y="137" font-family="'IBM Plex Mono', Consolas, 'Roboto Mono', monospace" font-size="12" text-anchor="start" fill="#5b6a71" class="f-muted">10.1 bn (chosen)</text>
+<text x="280" y="169" font-family="'IBM Plex Mono', Consolas, 'Roboto Mono', monospace" font-size="12" text-anchor="start" fill="#5b6a71" class="f-muted">3 workers</text>
+<text x="280" y="188" font-family="'IBM Plex Mono', Consolas, 'Roboto Mono', monospace" font-size="12" text-anchor="start" fill="#5b6a71" class="f-muted">densest tile doesn't fit</text>
+<text x="280" y="221" font-family="'IBM Plex Mono', Consolas, 'Roboto Mono', monospace" font-size="12" text-anchor="start" fill="#5b6a71" class="f-muted">4 workers</text>
+<text x="280" y="240" font-family="'IBM Plex Mono', Consolas, 'Roboto Mono', monospace" font-size="12" text-anchor="start" fill="#5b6a71" class="f-muted">densest tile doesn't fit</text>
+<text x="540" y="30" font-family="'IBM Plex Sans', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="600" text-anchor="start" fill="#1b2428" class="f-fg">32 GB free</text>
+<text x="540" y="65" font-family="'IBM Plex Mono', Consolas, 'Roboto Mono', monospace" font-size="12" text-anchor="start" fill="#5b6a71" class="f-muted">1 worker</text>
+<rect x="540" y="72" width="131.4" height="16" fill="#93c3cf" class="f-s250" />
+<text x="677.4" y="85" font-family="'IBM Plex Mono', Consolas, 'Roboto Mono', monospace" font-size="12" text-anchor="start" fill="#5b6a71" class="f-muted">14.6 bn</text>
+<text x="540" y="117" font-family="'IBM Plex Mono', Consolas, 'Roboto Mono', monospace" font-size="12" text-anchor="start" fill="#5b6a71" class="f-muted">2 workers</text>
+<rect x="540" y="124" width="81.9" height="16" fill="#93c3cf" class="f-s250" />
+<text x="627.9" y="137" font-family="'IBM Plex Mono', Consolas, 'Roboto Mono', monospace" font-size="12" text-anchor="start" fill="#5b6a71" class="f-muted">9.1 bn</text>
+<text x="540" y="169" font-family="'IBM Plex Mono', Consolas, 'Roboto Mono', monospace" font-size="12" text-anchor="start" fill="#5b6a71" class="f-muted">3 workers</text>
+<rect x="540" y="176" width="59.4" height="16" fill="#b5552b" class="f-accent" />
+<text x="605.4" y="189" font-family="'IBM Plex Mono', Consolas, 'Roboto Mono', monospace" font-size="12" text-anchor="start" fill="#5b6a71" class="f-muted">6.6 bn (chosen)</text>
+<text x="540" y="221" font-family="'IBM Plex Mono', Consolas, 'Roboto Mono', monospace" font-size="12" text-anchor="start" fill="#5b6a71" class="f-muted">4 workers</text>
+<text x="540" y="240" font-family="'IBM Plex Mono', Consolas, 'Roboto Mono', monospace" font-size="12" text-anchor="start" fill="#5b6a71" class="f-muted">densest tile doesn't fit</text>
+<text x="20" y="275" font-family="'IBM Plex Mono', Consolas, 'Roboto Mono', monospace" font-size="12" text-anchor="start" fill="#5b6a71" class="f-muted">Bars: points each worker reads, buffers included, in billions. Fewer is faster.</text>
+</svg>

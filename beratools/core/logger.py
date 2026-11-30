@@ -27,8 +27,9 @@ Description:
     logger's file handler.
 """
 
-import logging, queue
+import logging
 import logging.handlers
+import queue
 import sys
 from typing import Optional
 
@@ -104,6 +105,7 @@ class Logger:
     console_level : int, default logging.INFO
         Minimum logging level written to the console.
     """
+
     LOG_QUEUE = None
 
     @staticmethod
@@ -116,7 +118,6 @@ class Logger:
             file_level=DEFAULT_FILE_LEVEL,
             console_level=DEFAULT_CONSOLE_LEVEL,
     ):
-        import multiprocessing
         self.logger_name = logger_name
         self.logger = logging.getLogger(logger_name)
         self.file_level = file_level

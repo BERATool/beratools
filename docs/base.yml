@@ -1,0 +1,104 @@
+# Settings shared by every BERA Tools docs site: the frame site (docs/mkdocs.yml) and one site
+# per module (beratools/modules/<module>/docs/mkdocs.yml). Each site INHERITs this file and adds
+# its own site_name, site_url, nav and edit_uri. Build with `zensical`, not `mkdocs`.
+#
+# The logo, favicon and extra CSS come from the frame site, so module sites need no copies of them;
+# the frame site points them at its own files instead.
+
+theme:
+  name: material
+  palette:
+    - media: "(prefers-color-scheme)"
+      primary: blue
+      accent: blue
+      toggle:
+        icon: material/brightness-auto
+        name: "Switch to light mode"
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: blue
+      accent: blue
+      toggle:
+        icon: material/brightness-7
+        name: "Switch to dark mode"
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: blue
+      accent: blue
+      toggle:
+        icon: material/brightness-4
+        name: "Switch to system preference"
+
+  features:
+    - navigation.tabs          # top-level tabs in the header
+    - navigation.top           # keep nav in header
+    - content.code.copy        # optional niceties
+    - content.action.edit
+  font:
+    text: Inter
+    code: JetBrains Mono
+  favicon: https://beratool.github.io/beratools/icons/bera_logo.png
+  logo: https://beratool.github.io/beratools/icons/bera_logo.svg
+
+repo_url: https://github.com/BERATool/beratools
+repo_name: BERA Tools
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - def_list
+  - pymdownx.tasklist:
+      custom_checkbox: true
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.emoji:
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
+
+extra_css:
+  - https://beratool.github.io/beratools/css/extra.css
+
+docs_dir: files
+watch:
+  - files
+
+plugins:
+  - search
+  - mkdocstrings:
+      handlers:
+        python:
+          # beratools is installed (editable) in the docs environment, so no `paths` are needed
+          options:
+            # --- Docstring parsing ---
+            docstring_style: google
+            docstring_options:
+              ignore_init_summary: true  # don't duplicate __init__ summaries
+
+            # --- Visibility and member organization ---
+            filters: ["!^_"]             # exclude private members
+            members_order: source        # preserve code order
+            inherited_members: false     # avoid clutter unless needed
+
+            # --- Signature and linking ---
+            separate_signature: true
+            show_signature_annotations: true
+            signature_crossrefs: true
+            merge_init_into_class: true
+
+            # --- Page rendering ---
+            show_source: false
+            show_root_toc_entry: true
+
+          inventories:
+            - url: https://docs.python.org/3/objects.inv
+              domains: [py, std]
+            - url: https://typing-extensions.readthedocs.io/en/latest/objects.inv
+            - url: https://geopandas.org/en/stable/objects.inv
+            - url: https://shapely.readthedocs.io/en/stable/objects.inv
+            - url: https://numpy.org/doc/stable/objects.inv
+            - url: https://pandas.pydata.org/pandas-docs/stable/objects.inv

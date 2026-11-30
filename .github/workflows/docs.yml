@@ -1,0 +1,91 @@
+name: Docs
+
+# Builds every docs site in strict mode: the frame site (docs/mkdocs.yml) and one site per module
+# (beratools/modules/<module>/docs/mkdocs.yml), and puts them together as one GitHub Pages site: the
+# frame site at the root and each module's site under /<module>/ (tests/test_docs_sites.py keeps the
+# site URLs in line). Only the public BERATool/beratools repository deploys it, on pushes to main and
+# by hand; elsewhere, and on pull requests, the sites are only built.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'docs/**'
+      - 'beratools/**'
+      - 'pyproject.toml'
+      - 'pixi.toml'
+      - 'pixi.lock'
+      - '.github/workflows/docs.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - 'docs/**'
+      - 'beratools/**'
+      - 'pyproject.toml'
+      - 'pixi.toml'
+      - 'pixi.lock'
+      - '.github/workflows/docs.yml'
+
+concurrency:
+  group: docs-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-docs:
+    # a push to main only matters where the sites are deployed
+    if: github.event_name != 'push' || github.repository == 'BERATool/beratools'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Set up Pixi environment
+        uses: prefix-dev/setup-pixi@v0.8.1
+        with:
+          cache: false
+      - name: Build every docs site (strict)
+        run: |
+          status=0
+          for site in docs/mkdocs.yml beratools/modules/*/docs/mkdocs.yml; do
+            echo "::group::$site"
+            pixi run zensical build --strict --clean -f "$site" || { echo "::error file=$site::docs build failed"; status=1; }
+            echo "::endgroup::"
+          done
+          exit $status
+      - name: Put the sites together
+        run: |
+          mkdir _site
+          cp -r docs/site/. _site/
+          for docs in beratools/modules/*/docs; do
+            module=$(basename "$(dirname "$docs")")
+            cp -r "$docs/site" "_site/$module"
+          done
+      - name: Upload Pages artifact
+        if: github.repository == 'BERATool/beratools' && github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    if: github.repository == 'BERATool/beratools' && github.event_name != 'pull_request'
+    needs: build-docs
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
