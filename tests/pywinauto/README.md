@@ -9,7 +9,7 @@ Launches the app as a subprocess and interacts via the Windows UIA automation ba
 
 - **Windows only** (pywinauto uses Windows UI Automation)
 - A display (cannot run headless)
-- Test data in `tests/data/` (`integration_aoi.gpkg`, `chm_aoi.tif`)
+- Test data in ` beratools/modules/mapping/tests/data/` (`integration_aoi.gpkg`, `chm_aoi.tif`)
 
 ```bash
 pip install pywinauto

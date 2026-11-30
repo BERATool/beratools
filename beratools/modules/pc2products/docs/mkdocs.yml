@@ -1,0 +1,29 @@
+# The PC2Products (LiDAR) module's docs site. Shared settings are in docs/base.yml at the repo root.
+# Build with `zensical`, not `mkdocs`.
+INHERIT: ../../../../docs/base.yml
+
+site_name: BERA Tools PC2Products (LiDAR)
+site_url: https://beratool.github.io/beratools/pc2products/
+edit_uri: edit/main/beratools/modules/pc2products/docs/files/
+
+nav:
+  - Home: index.md
+  - User Guide:
+    - user/las_info.md
+    - user/cellsize.md
+    - user/lidar_index.md
+    - user/lidar_tile.md
+    - user/gnd_csf.md
+    - user/dtm.md
+    - user/normalize.md
+    - user/chm_dsm.md
+    - user/hummock_hollow.md
+    - user/surface_water.md
+    - user/dtw.md
+    - user/seismic_line_analysis.md
+  - Technical Guide:
+    - technical/pc2products_overview.md
+    - technical/tool_behaviour.md
+    - technical/lidar_density_tiling.md
+  - API Reference: api.md
+  - BERA Tools Guide: https://beratool.github.io/beratools/

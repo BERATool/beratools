@@ -12,20 +12,14 @@ from PyQt5 import QtCore
 from PyQt5.QtCore import Qt
 from PyQt5.QtWidgets import QMessageBox, QPushButton
 
+from beratools.core.registry import get_registry
 from beratools.gui import bt_data
 
 pytestmark = pytest.mark.gui_qt
 
 SIGNAL_TIMEOUT = 2000
-ALL_TOOL_NAMES = [
-    "Check Seed Lines",
-    "Vertex Optimization",
-    "Centerline",
-    "Canopy Footprint (Absolute Threshold)",
-    "Canopy Footprint (Relative Threshold)",
-    "Ground Footprint",
-    "Feature Buffer",
-]
+# Every installed tool, as the tree shows them
+ALL_TOOL_NAMES = [tool["name"] for tool in get_registry().tools()]
 
 
 # ---------------------------------------------------------------------------
@@ -154,14 +148,20 @@ class TestButtonInteractions:
         run_btn = _get_button_by_text(main_window, "Run")
         start_text = main_window.text_edit.toPlainText()
         start_progress = main_window.progress_bar.value()
+        error = "[Missing input]: Input line: Layer 'footprint_rel' not found in: aoi.gpkg"
 
-        with patch.object(main_window.tool_widget, "get_widgets_arguments", return_value=None):
+        with (
+            patch.object(main_window.tool_widget, "get_widgets_arguments", return_value=None),
+            patch.object(main_window.tool_widget, "argument_errors", [error]),
+        ):
             qtbot.mouseClick(run_btn, Qt.LeftButton)
 
         assert main_window.process is None
         assert main_window.btn_run.isEnabled()
         assert main_window.progress_bar.value() == start_progress
-        assert main_window.text_edit.toPlainText() == start_text
+        # the reason the run was refused is shown in the output panel, not only the terminal
+        new_text = main_window.text_edit.toPlainText()[len(start_text) :]
+        assert new_text == f"{error}\nPlease check the parameters.\n"
 
     def test_run_click_with_args_starts_process(self, main_window, qtbot):
         run_btn = _get_button_by_text(main_window, "Run")
@@ -305,7 +305,7 @@ class TestTreeView:
 
     def test_category_count(self, main_window):
         model = main_window.tree_view.tree_model
-        assert model.rowCount() == 2  # Mapping + Templates
+        assert model.rowCount() == len(get_registry().toolbox)  # one per installed module
 
     def test_tool_count(self, main_window):
         model = main_window.tree_view.tree_model
@@ -328,7 +328,7 @@ class TestTreeView:
     def test_tool_changed_signal_payload(self, main_window, qtbot):
         target_tool = "Centerline"
         if main_window.tool_name == target_tool:
-            main_window.tree_view.select_tool_by_name("Feature Buffer")
+            main_window.tree_view.select_tool_by_name("Smooth Centerline")
 
         with qtbot.waitSignal(main_window.tree_view.tool_changed, timeout=SIGNAL_TIMEOUT) as blocker:
             main_window.tree_view.select_tool_by_name(target_tool)
@@ -397,9 +397,9 @@ class TestToolSwitching:
         assert len(main_window.tool_widget.widget_list) > 0
 
     def test_set_tool_updates_label(self, main_window):
-        main_window.set_tool("Feature Buffer")
+        main_window.set_tool("Smooth Centerline")
         label_widget = main_window.btn_layout_top.itemAt(0).widget()
-        assert "Feature Buffer" in label_widget.text()
+        assert "Smooth Centerline" in label_widget.text()
 
 
 # ---------------------------------------------------------------------------
@@ -540,6 +540,165 @@ class TestProcessSignals:
         assert main_window.progress_bar.value() == 0
         assert main_window.progress_label.text() == ""
 
+    @pytest.mark.parametrize(
+        "line",
+        [
+            "R_PROGRESS:80\r\n",
+            # lidR's progress bar clears itself with spaces and carriage returns, without a newline
+            "          \r\r                    \rR_PROGRESS:80\r\n",
+        ],
+    )
+    def test_r_progress_line_sets_progress_and_is_not_logged(self, main_window, line):
+        main_window.clear_log_messages()
+        main_window.progress_bar.setValue(0)
+
+        main_window.custom_callback(line)
+
+        assert main_window.progress_bar.value() == 80
+        assert "R_PROGRESS" not in main_window.text_edit.toPlainText()
+
+    def test_text_progress_bar_sets_progress_and_is_not_logged(self, main_window):
+        main_window.clear_log_messages()
+        main_window.progress_bar.setValue(0)
+        main_window._progress_stage_start = 0
+        bar = "  |" + "=" * 30 + " " * 40 + "|  43%"
+        blank = " " * 80
+
+        main_window.custom_callback("\r  |" + " " * 70 + "|   0%")
+        main_window.custom_callback("\r" + bar + "\r" + blank + "\r")
+        main_window.custom_callback("\r" + blank + '\r[1] "Classify ground start...."\r\n')
+
+        assert main_window.progress_bar.value() == 42  # 43% of the way from 0 to 99
+        assert main_window.text_edit.toPlainText().strip() == '[1] "Classify ground start...."'
+
+    def test_stdout_splits_progress_bar_redraws_at_carriage_returns(self, main_window):
+        main_window.clear_log_messages()
+        main_window.progress_bar.setValue(0)
+        main_window._progress_stage_start = 0
+        main_window.process = MagicMock()
+        main_window._stdout_buffer = ""
+        main_window.process.readAllStandardOutput.return_value = (
+            "\r  |==========" + " " * 60 + "|  14%\r  |====================" + " " * 50 + "|  29%\r"
+        ).encode()
+
+        main_window._drain_stdout()
+
+        # each redraw is handled when the next one starts; a "\r" at the end of the output waits
+        # for the next character, as it may start a "\r\n"
+        assert main_window.progress_bar.value() == 13  # 14% of the way from 0 to 99
+        assert main_window._stdout_buffer.endswith("|  29%\r")
+        main_window.process.readAllStandardOutput.return_value = b"\r  |" + b"=" * 70 + b"| 100%\r\n"
+        main_window._drain_stdout()
+        assert main_window.progress_bar.value() == 99
+        assert main_window.text_edit.toPlainText().strip() == ""
+        main_window.process = None
+
+    def test_text_progress_bar_followed_by_r_output(self, main_window, capsys):
+        main_window.clear_log_messages()
+        main_window.progress_bar.setValue(0)
+        main_window._progress_stage_start = 0
+
+        # R's next print can follow a bar's last redraw without a newline
+        main_window.custom_callback(
+            "\r  |" + "=" * 38 + " " * 32 + '|  55%[1] "Classify ground start...."\r\n'
+        )
+
+        assert main_window.progress_bar.value() == 54  # 55% of the way from 0 to 99
+        assert main_window.text_edit.toPlainText().strip() == '[1] "Classify ground start...."'
+        assert "Problem parsing" not in capsys.readouterr().out
+
+    def test_percent_with_text_stuck_to_it_is_not_an_error(self, main_window, capsys):
+        main_window.progress_bar.setValue(0)
+        main_window._progress_stage_start = None  # as for a Python tool, which has no R stages
+
+        main_window.custom_callback("Done 55%[1]\n")
+
+        assert main_window.progress_bar.value() == 55
+        assert "Problem parsing" not in capsys.readouterr().out
+
+    def test_text_progress_bar_before_first_r_progress_leaves_bar_alone(self, main_window):
+        main_window.clear_log_messages()
+        main_window.progress_bar.setValue(0)
+        main_window._progress_stage_start = None  # as when a tool starts
+
+        # lidR's bar for reading the file headers runs before the tool's first R_PROGRESS
+        main_window.custom_callback("\r  |" + "=" * 70 + "| 100%\r\n")
+        assert main_window.progress_bar.value() == 0
+
+        main_window.custom_callback("R_PROGRESS:20\r\n")
+        main_window.custom_callback("\r  |" + "=" * 35 + " " * 35 + "|  50%\r\n")
+        assert main_window.progress_bar.value() == 59  # 50% of the way from 20 to 99
+
+    def test_bar_within_a_tile_goes_to_label_not_progress_bar(self, main_window):
+        main_window.clear_log_messages()
+        main_window.progress_bar.setValue(0)
+        main_window._progress_stage_start = None
+        main_window._tiles_done = None
+
+        # the memory limit message holds no "%", so it doesn't move the bar either
+        main_window.custom_callback(
+            "Memory limit: 11.4 GB (80 percent of the memory free now) for this tool.\r\n"
+        )
+        main_window.custom_callback("R_PROGRESS:50\r\n")
+        # CSF draws its own bar for each tile, ending each redraw with a carriage return
+        for p in (0, 30, 74):
+            main_window.custom_callback(
+                "[" + "=" * (p // 2) + ">" + " " * (50 - p // 2) + f"] {p}% ETA: 0s\r"
+            )
+        assert main_window.progress_bar.value() == 50
+        assert main_window.progress_label.text() == "Current tile: 74%"
+
+        main_window.custom_callback("Chunk 1 of 51 (2%): state <U+2713>\r\n")
+        assert main_window.progress_bar.value() == 50  # 2% of the way from 50 to 99
+        main_window.custom_callback("[" + "=" * 15 + ">" + " " * 35 + "] 30% ETA: 1s\r")
+        assert main_window.progress_label.text() == "Tile 2 of 51: 30%"
+        assert main_window.progress_bar.value() == 50
+
+        main_window.custom_callback("Chunk 26 of 51 (51%): state <U+2713>\r\n")
+        assert main_window.progress_bar.value() == 74  # 51% of the way from 50 to 99
+        assert main_window.text_edit.toPlainText().strip().startswith("Memory limit")
+        assert "ETA" not in main_window.text_edit.toPlainText()
+
+    def test_lidr_chunk_lines_set_progress_and_label(self, main_window):
+        main_window.clear_log_messages()
+        main_window.progress_bar.setValue(0)
+        main_window._progress_stage_start = 0
+
+        main_window.custom_callback("R_PROGRESS:50\r\n")
+        main_window.custom_callback("Chunk 3 of 7 (42.9%): state ✓\r\n")
+        assert main_window.progress_bar.value() == 70  # 42% of the way from 50 to 99
+        assert main_window.progress_label.text() == "Tile 3 of 7"
+        main_window.custom_callback("Chunk 4 of 7 (57.1%): state ∅\r\n")
+        # R on Windows writes the symbols as code points
+        main_window.custom_callback(" " * 80 + "Chunk 5 of 7 (71.4%): state <U+2713>\r\n")
+        assert main_window.progress_label.text() == "Tile 5 of 7"
+        assert main_window.text_edit.toPlainText().strip() == ""
+
+        # a tile with a warning or an error is still logged, in words
+        main_window.custom_callback("Chunk 6 of 7 (85.7%): state <U+26A0>\r\n")
+        assert main_window.progress_label.text() == "Tile 6 of 7"
+        assert "Tile 6 of 7: done with a warning" in main_window.text_edit.toPlainText()
+        main_window.custom_callback("Chunk 7 of 7 (100%): state ✗\r\n")
+        assert "Tile 7 of 7: failed" in main_window.text_edit.toPlainText()
+        assert "<U+" not in main_window.text_edit.toPlainText()
+
+    def test_text_progress_bar_fills_from_r_progress_stage_to_99(self, main_window):
+        main_window.progress_bar.setValue(0)
+        main_window._progress_stage_start = 0
+
+        def bar(percent):
+            main_window.custom_callback("\r  |" + "=" * percent + "|  " + str(percent) + "%\r")
+            return main_window.progress_bar.value()
+
+        main_window.custom_callback("R_PROGRESS:50\n")
+        assert main_window.progress_bar.value() == 50
+        assert [bar(0), bar(50), bar(100)] == [50, 74, 99]
+        # a later, lower stage marker (the DTM tools print 80 after the tiles) doesn't move it back
+        main_window.custom_callback("R_PROGRESS:80\n")
+        assert main_window.progress_bar.value() == 99
+        main_window.custom_callback("R_PROGRESS:99\n")
+        assert main_window.progress_bar.value() == 99
+
 
 class TestToolHistoryPersistence:
     def test_save_tool_parameter_updates_history_list(self, main_window):
@@ -549,7 +708,7 @@ class TestToolHistoryPersistence:
         def _set_history():
             from beratools.gui.bt_gui_main import bt
 
-            bt.tool_history = ["Centerline", "Feature Buffer"]
+            bt.tool_history = ["Centerline", "Smooth Centerline"]
 
         with (
             patch.object(main_window.tool_widget, "get_widgets_arguments", return_value=params),
@@ -561,10 +720,9 @@ class TestToolHistoryPersistence:
 
         mock_add_history.assert_called_once_with(main_window.tool_api, params)
         mock_save_info.assert_called_once()
-        assert main_window.tool_history.list_model.stringList() == ["Centerline", "Feature Buffer"]
+        assert main_window.tool_history.list_model.stringList() == ["Centerline", "Smooth Centerline"]
 
     def test_switch_away_and_back_restores_saved_parameter(self, main_window):
-        from beratools.gui.bt_gui_main import bt
         from beratools.gui.tool_widgets import NumericInput
 
         saved_history = {}

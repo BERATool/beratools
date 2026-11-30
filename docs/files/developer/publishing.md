@@ -1,6 +1,6 @@
 # Publishing BERA Tools
 
-PyPI, Conda, and Windows installer releases are manually dispatched using the workflow on `main`, with a release tag selecting the source to build. Older tags are supported. Pushing a version tag does not start publishing. Windows signing is currently off by default; uncheck **Skip SignPath** to enable it for a run.
+PyPI, Conda, and Windows installer releases are manually dispatched using the workflow on `main`, with a release tag selecting the source to build. Tags from 0.7.0 on can be built again (see [Versioning](#versioning)). Pushing a version tag does not start publishing. Windows signing is currently off by default; uncheck **Skip SignPath** to enable it for a run.
 
 ## Versioning
 
@@ -11,6 +11,18 @@ BERA Tools Versioning follows [PEP440](https://peps.python.org/pep-0440/): `majo
 | **Major** | This is reserved for releases that introduce breaking features. |
 | **Minor** | This is reserved for releases that introduce new functionality. |
 | **Patch** | This is reserved for releases that only include bug fixes. |
+
+The version is set in one place, `__version__` in `beratools/__init__.py`. The wheel, the source distribution, the Conda package, the Windows installer and the GUI's About box all read it, and each module's `requires_frame` is checked against it. Every module's `tools.json` `version` is the same; `tests/test_registry.py` checks it. A release tag must equal `__version__`: the PyPI, Anaconda and installer workflows stop when it doesn't.
+
+Before 0.7.0 the version came from the git tag. The Anaconda workflow can't rebuild those older tags, because their `__version__` doesn't match the tag; PyPI and the installer still can.
+
+## Making a release
+
+1. In a pull request to `main`, set `__version__` in `beratools/__init__.py` and `"version"` in every `beratools/modules/*/tools.json` to the new version, and merge it once CI passes.
+2. Tag the merge commit with the version, for example `git tag 0.7.0` and `git push origin 0.7.0`, or create the tag with a GitHub Release.
+3. Dispatch [Publish to PyPI](#pypi-publication), [Publish to Anaconda](#anaconda-publication) and [Build Windows Installer](#production-release) from `main` with the tag, as described below.
+4. The docs site is deployed by `docs.yml` on the push to `main`; there is nothing else to do for it.
+5. Check the release on [PyPI](https://pypi.org/project/BERATools/), [Anaconda](https://anaconda.org/bera_tools/beratools) and the GitHub Release, which has the installer.
 
 ## Packaging BERA Tools
 
@@ -31,7 +43,7 @@ All three publishing workflows use native `actions/checkout` to select the input
 | Input | Source | Publication |
 | --- | --- | --- |
 | Empty release tag | Selected branch's commit when the run started | Actions artifacts only |
-| Existing numeric tag, dispatched from `main` | Exact commit of that tag, including older tags | Enabled after build checks pass |
+| Existing numeric tag, dispatched from `main` | Exact commit of that tag, including older tags from 0.7.0 on | Enabled after build checks pass |
 | Malformed or nonexistent tag, unmerged tag, or tag supplied from another branch | Validation fails before building | Disabled |
 
 A release tag must match `major.minor.patch` and its commit must be an ancestor of, or equal to, the `main` commit that launched the run. There is no latest-tag or exact-current-commit restriction. Tags are resolved to commit SHAs before checkout. Blank inputs never switch to a tag and never publish, even if the selected commit is tagged.

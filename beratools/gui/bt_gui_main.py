@@ -17,20 +17,45 @@ import copy
 import json
 import os
 import platform
+import re
 import shlex
 import signal
 import sys
 import webbrowser
 from pathlib import Path
 
+from PyQt5 import QtCore, QtGui, QtWidgets
+
 import beratools.core.constants as bt_const
 from beratools.core import pipeline
 from beratools.gui import bt_data
 from beratools.gui.pipeline_panel import PipelinePanel
-from beratools.utility import env_checks
 from beratools.gui.tool_widgets import ToolWidgets
+from beratools.utility import env_checks
 
-from PyQt5 import QtCore, QtGui, QtWidgets
+# A redraw of a text progress bar, such as lidR's catalog bar: "  |=====     |  43%"
+TEXT_PROGRESS_BAR = re.compile(r"^\s*\|[=\-\s]*(\|[\s\d%]*)?$")
+# A finished redraw with other output right after it, as when R prints next without a newline:
+# '  |=====     |  55%[1] "Classify ground start...."'
+TEXT_PROGRESS_BAR_THEN_TEXT = re.compile(r"^\s*\|[=\-\s]*\|\s*(\d{1,3})%")
+# lidR's report of one tile when R runs non-interactively: "Chunk 3 of 7 (42.9%): state ✓".
+# R on Windows may write the symbol as its code point, e.g. "<U+2713>" for ✓.
+LIDR_CHUNK_LINE = re.compile(r"Chunk (\d+) of (\d+) \(([\d.]+)%\): state (\S+)")
+# A step's own bar within one tile, such as CSF's: "[=========>        ] 74% ETA: 0s"
+TILE_STEP_BAR = re.compile(r"^\s*\[[=>\s\-]*\]\s*(\d{1,3})%(\s*ETA:\s*\S*)?\s*$")
+# States of a tile that was done (✓) or empty (∅), as symbols or code points
+LIDR_CHUNK_DONE = ("✓", "∅", "<U+2713>", "<U+2205>")
+# How the log describes a tile that ended with a warning (⚠) or an error (✗); the R tools print the
+# warnings once each when the run ends
+LIDR_CHUNK_STATES = {
+    "⚠": "done with a warning (the warnings are listed when the run ends)",
+    "<U+26A0>": "done with a warning (the warnings are listed when the run ends)",
+    "✗": "failed",
+    "<U+2717>": "failed",
+}
+# An R tool that processes its tiles in several lidR runs (one per tile size) prints
+# "R_TILES:<tiles done before this run>:<tiles in all runs>" before each run
+R_TILES = re.compile(r"R_TILES:(\d+):(\d+)")
 
 bt = bt_data.BTData()
 
@@ -143,14 +168,24 @@ class BTTreeView(QtWidgets.QWidget):
             self.tree_view.collapseAll()
 
     def add_tool_list_to_tree(self, toolbox_list, sorted_tools):
+        # WIP modules and tools are only loaded with BERATOOLS_WIP=1 (see core/registry.py); mark them
+        # in italics with a tooltip. The item text stays the tool name, which the rest of the GUI looks up.
+        boxes = bt.bera_tools.get("toolbox", []) if bt.bera_tools else []
+        wip_boxes = {box["category"] for box in boxes if box.get("status") == "wip"}
+        wip_tools = {tool["name"] for box in boxes for tool in box["tools"] if tool.get("status") == "wip"}
+
         first_child = None
         for i, toolbox in enumerate(toolbox_list):
             parent = QtGui.QStandardItem(
                 QtGui.QIcon(os.path.join(bt_const.ASSETS_PATH, "close.gif")), toolbox
             )
             parent.setDragEnabled(False)
+            if toolbox in wip_boxes:
+                self._mark_wip(parent, "module")
             for j, tool in enumerate(sorted_tools[i]):
                 child = QtGui.QStandardItem(QtGui.QIcon(os.path.join(bt_const.ASSETS_PATH, "tool.gif")), tool)
+                if tool in wip_tools:
+                    self._mark_wip(child, "tool")
                 if i == 0 and j == 0:
                     first_child = child
 
@@ -158,6 +193,13 @@ class BTTreeView(QtWidgets.QWidget):
             self.tree_model.appendRow(parent)
 
         return first_child
+
+    @staticmethod
+    def _mark_wip(item, what):
+        font = item.font()
+        font.setItalic(True)
+        item.setFont(font)
+        item.setToolTip(f"Work in progress: this {what} is hidden in releases (shown as BERATOOLS_WIP=1)")
 
     def tree_view_selection_changed(self, new, old):
         if len(new.indexes()) == 0:
@@ -285,7 +327,10 @@ class BTSlider(QtWidgets.QWidget):
     def slider_moved(self, value):
         actual_value = int(self.slider.value())
         bt.set_selected_cpu_cores(actual_value)
-        QtWidgets.QToolTip.showText(QtGui.QCursor.pos(), f"{actual_value}")
+        # Only while the handle is dragged: shown on every change, it flashed at the mouse wherever
+        # it was whenever code set the slider. The label beside it shows the value either way.
+        if self.slider.isSliderDown():
+            QtWidgets.QToolTip.showText(QtGui.QCursor.pos(), f"{actual_value}")
         self.label.setText(self.generate_label_text(actual_value))
 
     def generate_label_text(self, value=None):
@@ -400,6 +445,13 @@ class MainWindow(QtWidgets.QMainWindow):
         self.process = None
         self.cancel_op = False
         self._stdout_buffer = ""
+        # start of the current R stage on the progress bar, from the last "R_PROGRESS:<percent>";
+        # None until the tool prints one
+        self._progress_stage_start = None
+        # (done, total) from lidR's last "Chunk j of n" line, for the label of a tile in progress
+        self._tiles_done = None
+        # (tiles done before the current lidR run, tiles in all runs) from the last "R_TILES" line
+        self._tile_runs = None
 
         # pipeline: the step shown in the tool form, and the steps of a running pipeline
         self.pipeline_step = None
@@ -623,7 +675,7 @@ class MainWindow(QtWidgets.QMainWindow):
             self.tool_widget.update_widgets(self.tool_drafts[self.tool_name])
 
     def _save_tool_draft(self):
-        """Remember the values in a tool's form (not a step's), to restore them when the tool is shown again."""
+        """Remember the values in a tool's form (not a step's), to restore them when it is shown again."""
         if self.pipeline_step is None:
             self.tool_drafts[self.tool_name] = self.tool_widget.get_widgets_values()
 
@@ -671,7 +723,8 @@ class MainWindow(QtWidgets.QMainWindow):
         self._show_tool_form(self.tool_name, f"Step {index + 1}: {self.tool_name}")
         self.tool_widget.update_widgets(step["args"])
 
-        # linked inputs show what they will read (it may not exist until the pipeline runs) and can't be edited
+        # linked inputs show what they will read (it may not exist until the pipeline runs) and can't be
+        # edited
         for variable, source_id in step["links"].items():
             input_widget = self.tool_widget.widgets_by_variable.get(variable)
             source = pipeline.step_index(steps, source_id)
@@ -693,6 +746,8 @@ class MainWindow(QtWidgets.QMainWindow):
     def save_tool_parameter(self):
         # Retrieve tool parameters from GUI
         args = self.tool_widget.get_widgets_arguments()
+        if not args:
+            self._report_argument_errors()
         bt.add_tool_history(self.tool_api, args)
         bt.save_tool_info()
 
@@ -802,6 +857,31 @@ class MainWindow(QtWidgets.QMainWindow):
         self.top_right_layout.activate()
         self.top_right_layout.update()
 
+    def _set_stage_progress(self, percent):
+        """
+        Show a stage's own progress (such as lidR's tiles) on the progress bar, between the start
+        of the stage (the last "R_PROGRESS:<percent>") and 99, never moving the bar back. Before the
+        tool's first R_PROGRESS, such as lidR's bar for reading the file headers, the bar is left
+        alone, as mapping it to 0-99 would hold the bar at 99 for the rest of the run.
+        """
+        start = self._progress_stage_start
+        if start is None:
+            return
+        value = start + percent * (99 - start) // 100
+        self.progress_bar.setValue(max(self.progress_bar.value(), value))
+
+    def _show_tile_step(self, percent):
+        """
+        Show a step's progress within one tile (such as CSF's bar) on the label, not the progress
+        bar, which follows the tiles overall: a bar per tile made it restart for every tile.
+        """
+        if self._tiles_done and self._tiles_done[0] < self._tiles_done[1]:
+            self.progress_label.setText(
+                f"Tile {self._tiles_done[0] + 1} of {self._tiles_done[1]}: {percent}%"
+            )
+        else:
+            self.progress_label.setText(f"Current tile: {percent}%")
+
     def custom_callback(self, value):
         """Define custom callback that deals with tool output."""
         value = str(value)
@@ -812,18 +892,80 @@ class MainWindow(QtWidgets.QMainWindow):
             if rm_str in value:
                 value = value.replace(rm_str, "")
 
-        if "%" in value:
+        # Text progress bars redraw themselves with carriage returns, which the output box would
+        # show as one line per redraw. Take their percentage for the progress bar and drop the
+        # redraws and the blank ones that clear them, keeping any other text on the line.
+        if ("\r" in value or TEXT_PROGRESS_BAR.match(value) or TEXT_PROGRESS_BAR_THEN_TEXT.match(value)
+                or TILE_STEP_BAR.match(value)):
+            kept = []
+            for segment in value.split("\r"):
+                bar_then_text = TEXT_PROGRESS_BAR_THEN_TEXT.match(segment)
+                if TEXT_PROGRESS_BAR.match(segment):
+                    percent = re.search(r"(\d{1,3})%", segment)
+                    if percent:
+                        self._set_stage_progress(min(100, int(percent.group(1))))
+                elif bar_then_text:
+                    self._set_stage_progress(min(100, int(bar_then_text.group(1))))
+                    if segment[bar_then_text.end():].strip():
+                        kept.append(segment[bar_then_text.end():])
+                elif TILE_STEP_BAR.match(segment):
+                    self._show_tile_step(min(100, int(TILE_STEP_BAR.match(segment).group(1))))
+                elif segment.strip():
+                    kept.append(segment)
+            value = "".join(kept)
+            if not value.strip():
+                return
+
+        # lidR reports each tile as "Chunk 3 of 7 (42.9%): state ✓" when R runs non-interactively,
+        # as the R tools run it. Show it on the progress bar and label; log only tiles that ended
+        # with a warning or an error, not the ones that were done (✓) or empty (∅).
+        tile_runs = R_TILES.search(value)
+        if tile_runs:
+            self._tile_runs = (int(tile_runs.group(1)), int(tile_runs.group(2)))
+            return
+        chunk = LIDR_CHUNK_LINE.search(value)
+        if chunk:
+            done, total = int(chunk.group(1)), int(chunk.group(2))
+            percent = float(chunk.group(3))
+            if self._tile_runs:
+                # count the tiles of all runs, not only of this one
+                done, total = self._tile_runs[0] + done, max(self._tile_runs[1], total)
+                percent = 100 * done / total
+            self._set_stage_progress(min(100, int(percent)))
+            self._tiles_done = (done, total)
+            self.progress_label.setText(f"Tile {done} of {total}")
+            if chunk.group(4) in LIDR_CHUNK_DONE:
+                return
+            state = LIDR_CHUNK_STATES.get(chunk.group(4))
+            if state:
+                value = f"Tile {done} of {total}: {state}"
+
+        # A percentage in other output moves the bar for the Python tools; once an R tool has started
+        # its stages, only those and its tiles do
+        if "%" in value and self._progress_stage_start is None:
             try:
                 str_progress = extract_string_from_printout(value, "%")
 
-                # remove progress string
+                # remove progress string; the number may come before or after the "%" ("45.0%" or
+                # "%45.0"), and other text may be stuck to it
                 value = value.replace(str_progress, "").strip()
-                progress = float(str_progress.replace("%", "").strip())
-                self.progress_bar.setValue(int(progress))
+                number = re.search(r"\d+(?:\.\d+)?", str_progress)
+                if number:
+                    self.progress_bar.setValue(int(float(number.group())))
             except ValueError as e:
                 print("custom_callback: Problem parsing data into number: ", e)
             except Exception as e:
                 print(e)
+        # R tools print "R_PROGRESS:<percent>". lidR's progress bar clears itself with spaces and
+        # carriage returns but no newline, so the marker can come after that on the same line.
+        r_progress = re.search(r"R_PROGRESS:(\d+)", value)
+        if r_progress:
+            # a stage starts here; the bar never moves back within a run
+            self._progress_stage_start = max(self._progress_stage_start or 0, int(r_progress.group(1)))
+            self.progress_bar.setValue(max(self.progress_bar.value(), self._progress_stage_start))
+            value = value[: r_progress.start()] + value[r_progress.end() :]
+            if not value.strip():
+                return
         if "PROGRESS_LABEL" in value:
             str_label = extract_string_from_printout(value, "PROGRESS_LABEL")
             value = value.replace(str_label, "").strip()  # remove progress string
@@ -840,10 +982,16 @@ class MainWindow(QtWidgets.QMainWindow):
     def load_default_args(self):
         self.tool_widget.load_default_args()
 
+    def _report_argument_errors(self):
+        """Show why the form's arguments were rejected in the output panel."""
+        for message in getattr(self.tool_widget, "argument_errors", []):
+            self.print_line_to_output(message)
+        self.print_line_to_output("Please check the parameters.")
+
     def start_process(self):
         args = self.tool_widget.get_widgets_arguments()
         if not args:
-            print("Please check the parameters.")
+            self._report_argument_errors()
             return
 
         bt.recent_tool = self.tool_name
@@ -874,6 +1022,9 @@ class MainWindow(QtWidgets.QMainWindow):
             self.print_line_to_output(f"Tool {tool_name} started")
             self.print_line_to_output("-----------------------")
             self._stdout_buffer = ""
+            self._progress_stage_start = None
+            self._tiles_done = None
+            self._tile_runs = None
             self.process = QtCore.QProcess()  # Keep a reference to the QProcess
             self.process.readyReadStandardOutput.connect(self.handle_stdout)
             self.process.readyReadStandardError.connect(self.handle_stderr)
@@ -912,7 +1063,9 @@ class MainWindow(QtWidgets.QMainWindow):
         except FileNotFoundError as err:
             self._finish_pipeline(f"Pipeline stopped before step {self.pipeline_index + 1}: {err}")
             return
-        self._launch_tool(f"{tool_name} (step {self.pipeline_index + 1}/{len(steps)})", step["tool_api"], args)
+        self._launch_tool(
+            f"{tool_name} (step {self.pipeline_index + 1}/{len(steps)})", step["tool_api"], args
+        )
 
     def _continue_pipeline(self, step_ok):
         if self.cancel_op:
@@ -964,11 +1117,14 @@ class MainWindow(QtWidgets.QMainWindow):
             self._stdout_buffer += chunk
 
         while True:
-            newline_idx = self._stdout_buffer.find("\n")
-            if newline_idx < 0:
+            # A line ends at a newline, or at a carriage return that is not the start of "\r\n":
+            # text progress bars redraw with carriage returns only, and each redraw should show
+            # at once. A carriage return at the end of the buffer waits for the next character.
+            end = re.search(r"\r\n|\n|\r(?=.)", self._stdout_buffer, re.DOTALL)
+            if not end:
                 break
-            line = self._stdout_buffer[: newline_idx + 1]
-            self._stdout_buffer = self._stdout_buffer[newline_idx + 1 :]
+            line = self._stdout_buffer[: end.end()]
+            self._stdout_buffer = self._stdout_buffer[end.end() :]
             self.custom_callback(line)
 
         if flush_partial and self._stdout_buffer:
@@ -998,11 +1154,16 @@ class MainWindow(QtWidgets.QMainWindow):
             if stderr_data:
                 self.message(bytes(stderr_data).decode("utf8"))
             if self.pipeline_run is not None:
-                step_ok = self.process.exitStatus() == QtCore.QProcess.NormalExit and self.process.exitCode() == 0
+                step_ok = (
+                    self.process.exitStatus() == QtCore.QProcess.NormalExit and self.process.exitCode() == 0
+                )
 
         self.message("Process finished.")
         self.process = None
         self._stdout_buffer = ""
+        self._progress_stage_start = None
+        self._tiles_done = None
+        self._tile_runs = None
         self.progress_bar.setValue(0)
         self.progress_label.setText("")
 

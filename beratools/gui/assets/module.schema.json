@@ -1,0 +1,269 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://beratool.github.io/schemas/module.schema.json",
+  "title": "BERA Tools module",
+  "description": "One module's tools.json: a single category block plus the fields the frame needs to load it without code changes. Checks the loader still runs across files: name, tool_api and cli_name unique across all modules; variable unique within a tool; depends_on, field_of variables exist in the same tool.",
+  "$comment": "This file is the rulebook for a module's tools.json. At startup the frame checks each tools.json against it and skips a module that breaks a rule, with a message that names the field; the other modules still load. Developers can run the same check before adding a module. additionalProperties: false everywhere means an unknown or misspelled key (e.g. unti for unit) is an error, not ignored. It checks one file's shape only: the loader checks that names are unique across modules and that depends_on and field_of point at real variables.",
+  "type": "object",
+  "required": ["module", "version", "requires_frame", "category", "description", "tools"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "Optional pointer to this schema, for editor support."
+    },
+    "module": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*$",
+      "description": "Module id; also its Python package name and its entry-point name in the beratools.modules group, e.g. pc2products."
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+([.-]?[0-9A-Za-z.+-]+)?$",
+      "description": "The module's own version, e.g. 0.1.0."
+    },
+    "requires_frame": {
+      "type": "string",
+      "pattern": "^\\s*(==|!=|<=|>=|<|>|~=)\\s*\\d+(\\.\\d+)*(\\s*,\\s*(==|!=|<=|>=|<|>|~=)\\s*\\d+(\\.\\d+)*)*\\s*$",
+      "description": "PEP 440 version specifier for the frame API this module works with, e.g. \">=0.7\"."
+    },
+    "category": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Toolbox category shown in the GUI, e.g. PC2Products."
+    },
+    "description": {
+      "type": "string",
+      "description": "One line about the category, shown in the GUI."
+    },
+    "docs_url": {
+      "type": "string",
+      "pattern": "^https?://\\S+/$",
+      "description": "Base URL of the module's public docs site, ending in /, e.g. https://beratool.github.io/beratools/pc2products/. A relative tech_link is resolved against it."
+    },
+    "status": {
+      "$ref": "#/$defs/status",
+      "description": "wip keeps the whole module, and every tool in it, out of the GUI, CLI and pipelines unless BERATOOLS_WIP=1 is set. Missing means released."
+    },
+    "tools": {
+      "type": "array",
+      "minItems": 1,
+      "description": "The module's tools, in toolbox order.",
+      "items": { "$ref": "#/$defs/tool" }
+    }
+  },
+  "$defs": {
+    "identifier": {
+      "description": "A Python name: letters, digits and _, not starting with a digit.",
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+    },
+    "status": {
+      "enum": ["released", "wip"],
+      "description": "released: shown to everyone. wip: work in progress, shown only when BERATOOLS_WIP=1 is set; its code is also left out of the packages (see pyproject.toml)."
+    },
+    "kind": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*$",
+      "description": "A data kind that links pipeline steps, e.g. las, dtm, chm, line, footprint."
+    },
+    "tool": {
+      "description": "One tool: its toolbox entry, its bt command and its form.",
+      "type": "object",
+      "required": ["name", "info", "tool_api", "cli_name", "entry", "tech_link", "parameters"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Display name; unique across all modules."
+        },
+        "info": {
+          "type": "string",
+          "description": "Short description shown in the GUI and CLI help."
+        },
+        "tool_api": {
+          "$ref": "#/$defs/identifier",
+          "description": "Stable tool id used for saved parameters, history and pipelines; unique across all modules."
+        },
+        "cli_name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "description": "bt subcommand, e.g. dtm; unique across all modules."
+        },
+        "entry": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*:[A-Za-z_][A-Za-z0-9_]*$",
+          "description": "package.module:function the frame imports on demand, e.g. pc2products.rpy_dtm_by:rpy_dtm."
+        },
+        "tool_type": {
+          "enum": ["python", "executable"],
+          "default": "python",
+          "description": "How the frame runs the tool."
+        },
+        "tech_link": {
+          "type": "string",
+          "description": "The tool's doc page: a path on the module's docs site, e.g. user/dtm/, resolved against docs_url; or a full URL."
+        },
+        "icon": {
+          "type": "string",
+          "description": "Icon file name, resolved from the module's own folder. Empty or missing means the default icon."
+        },
+        "status": {
+          "$ref": "#/$defs/status",
+          "description": "wip keeps this tool out of the GUI, CLI and pipelines unless BERATOOLS_WIP=1 is set. Missing means released, or the module's status."
+        },
+        "batch_processing": {
+          "type": ["boolean", "null"],
+          "description": "Whether the tool can run over many inputs in one go."
+        },
+        "parameters": {
+          "type": "array",
+          "description": "The form's fields in display order; each one is a keyword argument of the entry function.",
+          "items": { "$ref": "#/$defs/parameter" }
+        }
+      }
+    },
+    "parameter": {
+      "description": "One field on the tool's form and one argument of its function.",
+      "type": "object",
+      "required": ["variable", "label", "description", "type", "subtype", "default", "output", "optional"],
+      "additionalProperties": false,
+      "properties": {
+        "variable": {
+          "$ref": "#/$defs/identifier",
+          "description": "Argument name passed to the tool function; unique within the tool."
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Text shown next to the field in the GUI, without a trailing period."
+        },
+        "description": {
+          "type": "string",
+          "description": "Tooltip text for the field."
+        },
+        "type": {
+          "enum": ["number", "file", "files", "list", "text", "directory"],
+          "description": "The widget: number box, file picker, multi-file picker, drop-down, text box or folder picker."
+        },
+        "subtype": {
+          "description": "Pipe-separated tokens or a list of them, e.g. \"vector|line\", \"raster\", \"float\", \"bool\".",
+          "oneOf": [
+            { "type": "string" },
+            { "type": "array", "items": { "type": "string" } }
+          ]
+        },
+        "default": {
+          "type": ["string", "number", "boolean", "array", "null"],
+          "items": { "type": "string" },
+          "description": "The field's starting value; a list of paths for type files."
+        },
+        "output": {
+          "type": "boolean",
+          "description": "true if the tool writes to this path."
+        },
+        "optional": {
+          "type": "boolean",
+          "description": "true if the field may be left empty."
+        },
+        "data": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": ["string", "number", "boolean"] },
+          "description": "Choices for a list parameter."
+        },
+        "unit": {
+          "type": "string",
+          "description": "Unit shown with a number, e.g. m or deg."
+        },
+        "allow_directory": {
+          "type": "boolean",
+          "description": "A file input also accepts a folder of such files."
+        },
+        "field_of": {
+          "$ref": "#/$defs/identifier",
+          "description": "Variable of the vector input whose fields this text parameter picks from."
+        },
+        "field_check": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "description": "Name of a field check that a module registers with the frame, e.g. year."
+        },
+        "accepts": {
+          "$ref": "#/$defs/kind",
+          "description": "Input only: pipeline kind this input can be linked to."
+        },
+        "produces": {
+          "type": "object",
+          "description": "Output only: kinds this output provides, each with file globs inside the output folder (empty = the output itself).",
+          "propertyNames": { "$ref": "#/$defs/kind" },
+          "additionalProperties": {
+            "type": "array",
+            "items": { "type": "string", "minLength": 1 }
+          }
+        },
+        "depends_on": { "$ref": "#/$defs/depends_on" }
+      },
+      "allOf": [
+        {
+          "$comment": "A drop-down must list its choices.",
+          "if": { "properties": { "type": { "const": "list" } } },
+          "then": { "required": ["data"] }
+        },
+        {
+          "$comment": "An output can't have accepts; an input can't have produces.",
+          "if": { "properties": { "output": { "const": true } } },
+          "then": { "not": { "required": ["accepts"] } },
+          "else": { "not": { "required": ["produces"] } }
+        },
+        {
+          "$comment": "A field picker is a text parameter.",
+          "if": { "required": ["field_of"] },
+          "then": { "properties": { "type": { "const": "text" } } }
+        }
+      ]
+    },
+    "depends_on": {
+      "description": "Show or hide this parameter by the value of others in the same tool.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["variable", "condition"],
+          "additionalProperties": false,
+          "properties": {
+            "variable": { "$ref": "#/$defs/identifier" },
+            "condition": { "$ref": "#/$defs/condition_value" },
+            "mode": { "enum": ["hide", "inline"], "default": "hide" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["conditions"],
+          "additionalProperties": false,
+          "properties": {
+            "conditions": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "required": ["variable", "condition"],
+                "additionalProperties": false,
+                "properties": {
+                  "variable": { "$ref": "#/$defs/identifier" },
+                  "condition": { "$ref": "#/$defs/condition_value" }
+                }
+              }
+            },
+            "logic": { "enum": ["and", "or"], "default": "or" },
+            "mode": { "const": "hide", "default": "hide" }
+          }
+        }
+      ]
+    },
+    "condition_value": {
+      "description": "Value of the controlling parameter that shows this one (plain equality); \"__hidden__\" keeps it hidden.",
+      "type": ["string", "number", "boolean"]
+    }
+  }
+}

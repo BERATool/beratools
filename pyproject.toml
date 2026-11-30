@@ -1,5 +1,5 @@
 [build-system]
-requires = ["hatchling", "hatch-vcs"]
+requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
@@ -37,13 +37,25 @@ dependencies = [
     "rasterio>=1.5.0",
     "scikit-image>=0.24.0",
     "tabulate",
+    "jsonschema",
+    "packaging",
     "tqdm",
     "xarray-spatial",
+    "numba",
     "igraph",
-    "psutil"
+    "psutil",
+    "laspy",
+    "lazrs",
+    "scipy"
 ]
 
 [project.optional-dependencies]
+# The PC2Products LiDAR tools (rpy_*) run R through rpy2; R itself must be installed separately.
+r = [
+    "rpy2",
+    # rpy2-rinterface 3.6.7 has no cp313 win_amd64 wheel; skip it so pip takes a prebuilt wheel
+    "rpy2-rinterface!=3.6.7; sys_platform == 'win32' and python_version == '3.13'",
+]
 dev = [
     "pytest",
     "pytest-cov",
@@ -82,23 +94,52 @@ gdal_url = "https://github.com/cgohlke/geospatial-wheels/releases/download/v2026
 [tool.hatch.metadata]
 allow-direct-references = true
 
+# The version is __version__ in beratools/__init__.py, not a git tag, so a checkout, a source
+# download and an installed copy all have the same one; the release workflows check that the
+# release tag matches it
 [tool.hatch.version]
-source = "vcs"
-
-[tool.hatch.version.raw-options]
-local_scheme = "no-local-version"
-version_scheme = "post-release"
+path = "beratools/__init__.py"
 
 [tool.hatch.build.targets.sdist]
 include = ["/beratools"]
 
-exclude = ["tests/*"]
+# Each module's docs site (pages, screenshots, mkdocs.yml) is published to its docs site, not
+# shipped in the package
+exclude = [
+    "tests/*",
+    "beratools/modules/*/docs",
+    "beratools/modules/*/tests",
+    # Work in progress ("status": "wip" in its tools.json): not released. Remove a module's or tool's
+    # files from this list, from the wheel list below and from $wipPaths in packaging/build.ps1 when it
+    # is released; tests/test_wip.py checks the three lists match the WIP entries.
+]
+
+[tool.hatch.build.targets.wheel]
+exclude = [
+    "beratools/modules/*/docs",
+    "beratools/modules/*/tests",
+    # Work in progress: the same paths as the sdist list above
+]
 
 # ruff settings
 [tool.ruff]
 
-# Set maximum line length to 88 characters as per PEP 8
+# Maximum line length
 line-length = 110
+
+# Exclude certain directories from linting (e.g., test and build directories)
+exclude = [
+    "dist/*",        # Ignore the build directory
+    "docs/*",        # Ignore documentation
+    "output/*",      # Ignore example code
+    "*/__init__.py", # Ignore init files, typically they are left empty
+    "beratools/external/polygon_centerline/*", # Vendored upstream code (see its UPSTREAM.md)
+]
+
+# Target Python version
+target-version = "py312"
+
+[tool.ruff.lint]
 
 # Select categories of checks to perform
 select = ["E", "F", "D", "I"]
@@ -108,6 +149,11 @@ ignore = [
     "W505",
     "D102",
     "E203",
+    "D100",  # undocumented public module
+    "D101",  # undocumented public class
+    "D203",  # conflicts with D211 (no blank line before class docstring), which is kept
+    "D205",  # house style: the summary may run over several lines
+    "D401",  # house style: summaries may describe what is returned ("The cells covering ...")
     "D212",
     "D103",
     "D107",
@@ -119,17 +165,6 @@ ignore = [
     "W292",
     "W391",
 ]
-
-# Exclude certain directories from linting (e.g., test and build directories)
-exclude = [
-    "dist/*",        # Ignore the build directory
-    "docs/*",        # Ignore documentation
-    "output/*",      # Ignore example code
-    "*/__init__.py", # Ignore init files, typically they are left empty
-]
-
-# Target Python version
-target-version = "py312"
 
 # mypy settings
 [tool.mypy]
@@ -157,6 +192,7 @@ exclude_lines = [
 ]
 
 [tool.pytest.ini_options]
+testpaths = ["tests", "beratools/modules"]
 filterwarnings = ["ignore::DeprecationWarning"]
 log_level = "INFO"
 markers = [

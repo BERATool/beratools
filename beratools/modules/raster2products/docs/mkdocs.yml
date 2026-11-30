@@ -1,0 +1,16 @@
+# The Raster2Products module's docs site. Shared settings are in docs/base.yml at the repo root.
+# Build with `zensical`, not `mkdocs`.
+INHERIT: ../../../../docs/base.yml
+
+site_name: BERA Tools Raster2Products
+site_url: https://beratool.github.io/beratools/raster2products/
+edit_uri: edit/main/beratools/modules/raster2products/docs/files/
+
+nav:
+  - Home: index.md
+  - User Guide:
+    - user/ndtm_fr_dtmraster.md
+  - Technical Guide:
+    - technical/algorithms/raster_smoothing.md
+  - API Reference: api.md
+  - BERA Tools Guide: https://beratool.github.io/beratools/

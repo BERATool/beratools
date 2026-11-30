@@ -7,20 +7,17 @@ Write-Host "=== Beratools Windows Installer Build ===" -ForegroundColor Cyan
 
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Definition
 
-# Use the verified CI release version when provided; local and test builds fall back to Git.
-$version = ([string]$env:APP_VERSION).Trim()
-if ($version) {
-    Write-Host "Version from APP_VERSION: $version" -ForegroundColor Green
-} else {
-    $version = (git describe --tags --abbrev=0 2>$null)
-    if (-not $version) {
-        $version = "0.0.0"
-        Write-Host "No git tag found, using default version: $version" -ForegroundColor Yellow
-    } else {
-        $version = $version.TrimStart('v')
-        Write-Host "Version from git tag: $version" -ForegroundColor Green
-    }
+# The version is __version__ in beratools/__init__.py. A release build is given its tag in APP_VERSION,
+# which must match it.
+$initFile = Join-Path (Split-Path -Parent $scriptDir) "beratools\__init__.py"
+$match = Select-String -Path $initFile -Pattern '^__version__ = "([^"]+)"'
+if (-not $match) { throw "No __version__ in $initFile" }
+$version = $match.Matches[0].Groups[1].Value
+$tagVersion = ([string]$env:APP_VERSION).Trim()
+if ($tagVersion -and $tagVersion -ne $version) {
+    throw "Release tag $tagVersion does not match __version__ $version in beratools/__init__.py."
 }
+Write-Host "Version: $version" -ForegroundColor Green
 $env:APP_VERSION = $version
 
 # Step 1: Create directories
@@ -265,6 +262,23 @@ Copy-Item -Path $srcBeratools -Destination $dstBeratools -Recurse -Force
 if (-not (Test-Path (Join-Path $dstBeratools "__init__.py"))) {
     Write-Host "Failed to copy beratools package" -ForegroundColor Red
     exit 1
+}
+
+# Each module's docs site (pages, screenshots, mkdocs.yml) and tests are not shipped: the docs are
+# published to the module's docs site and the tests stay in the repository; the same folders
+# pyproject.toml excludes from the wheel and sdist
+Get-ChildItem -Path (Join-Path $dstBeratools "modules") -Directory |
+    ForEach-Object { Join-Path $_.FullName "docs"; Join-Path $_.FullName "tests" } |
+    Where-Object { Test-Path $_ } |
+    ForEach-Object { Remove-Item -Path $_ -Recurse -Force }
+
+# Work in progress ("status": "wip" in its tools.json) is not released: the same paths pyproject.toml
+# excludes from the wheel and sdist (tests/test_wip.py checks they match)
+$wipPaths = @(
+)
+foreach ($wipPath in $wipPaths) {
+    $target = Join-Path $buildDir $wipPath
+    if (Test-Path $target) { Remove-Item -Path $target -Recurse -Force }
 }
 
 $geoSimplifyBinary = Join-Path $dstBeratools "external\geo_simplify\geo-simplify-win-x64.exe"

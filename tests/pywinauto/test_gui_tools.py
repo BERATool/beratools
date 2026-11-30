@@ -8,7 +8,7 @@ that form-filling works for each tool. They do NOT run the actual tools
 Requirements:
     - pywinauto installed
     - A display (no headless)
-    - Test data in tests/data/
+    - Test data in  beratools/modules/mapping/tests/data/
 
 Run:
     python -m pytest tests/pywinauto/ -v -m gui
@@ -18,10 +18,10 @@ Run:
 import time
 
 import pytest
-
 from conftest import (
     click_browse_and_set_file,
     click_button,
+    confirmation_box,
     fill_tool_form,
     select_gpkg_layer,
     select_tool,
@@ -60,6 +60,24 @@ class TestMainWindowBasics:
         btn = bera_app.child_window(title="Exit", control_type="Button")
         assert btn.exists(timeout=5)
 
+    def test_exit_asks_for_confirmation(self, bera_app):
+        # click_input clicks with the mouse, so it returns while the box waits for an answer;
+        # invoking the button (.click()) or bera_app.close() would wait until it is answered
+        bera_app.child_window(title="Exit", control_type="Button").click_input()
+        box = confirmation_box(bera_app)
+        try:
+            assert box is not None, "Exit did not ask for confirmation"
+            message = box.child_window(title="Are you sure you want to quit?", control_type="Text")
+            assert message.exists(timeout=2), "the box does not ask whether to quit"
+            box.child_window(title="No", control_type="Button").click_input()
+            box.wait_not("exists", timeout=5)  # raises if No leaves the box open
+            assert bera_app.is_visible(), "No closed the window"
+        finally:
+            # leave the GUI open for the other tests, whatever happened above
+            leftover = confirmation_box(bera_app, timeout=0)
+            if leftover is not None:
+                leftover.child_window(title="No", control_type="Button").click_input()
+
     def test_advanced_button_exists(self, bera_app):
         btn = bera_app.child_window(title="Show Advanced Options", control_type="Button")
         assert btn.exists(timeout=5)
@@ -88,7 +106,6 @@ class TestToolSelection:
         "Canopy Footprint (Absolute Threshold)": "Centerline",
         "Canopy Footprint (Relative Threshold)": "Centerline",
         "Ground Footprint": "Centerline",
-        "Feature Buffer": "Buffer Distance (m)",
     }
 
     @pytest.mark.parametrize(
@@ -100,7 +117,6 @@ class TestToolSelection:
             "Canopy Footprint (Absolute Threshold)",
             "Canopy Footprint (Relative Threshold)",
             "Ground Footprint",
-            "Feature Buffer",
         ],
     )
     def test_select_tool(self, bera_app, tool_name):
@@ -211,15 +227,6 @@ class TestGroundFootprint:
     def test_fill_form(self, bera_app, test_data):
         params = test_data["Ground Footprint"]
         fill_tool_form(bera_app, "Ground Footprint", params)
-        time.sleep(0.3)
-
-
-class TestFeatureBuffer:
-    """Test form filling for Feature Buffer tool."""
-
-    def test_fill_form(self, bera_app, test_data):
-        params = test_data["Feature Buffer"]
-        fill_tool_form(bera_app, "Feature Buffer", params)
         time.sleep(0.3)
 
 

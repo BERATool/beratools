@@ -13,6 +13,16 @@ Start working with BERA Tools using example data.
 
 [Download latest example data](https://github.com/BERATool/beratools/releases/latest/download/test_data.zip)
 
+## Modules
+
+The tools come in modules. Each module has its own site with its tool pages, technical notes and API.
+
+| Module | Tools |
+|--------|-------|
+| [Mapping](https://beratool.github.io/beratools/mapping/) | Line quality control, vertex optimization, centerlines and footprints |
+| [PC2Products (LiDAR)](https://beratool.github.io/beratools/pc2products/) | LiDAR point cloud processing: ground, DTM, CHM/DSM, hummocks and hollows, surface water |
+| [Raster2Products](https://beratool.github.io/beratools/raster2products/) | Rasters from other rasters, such as a normalized DTM |
+
 ## Main GUI
 
 BERA Tools provide a light weight GUI to use tools.
@@ -37,16 +47,23 @@ graph TD
     A --> C["Centerline"]
     C --> D1["Canopy Footprint<br/>Absolute"]
     C --> D2["Canopy Footprint<br/>Relative"]
+    C --> S["Smooth Centerline"]
+    S --> D1
+    S --> D2
     D1 --> E["Ground Footprint"]
     D2 --> E["Ground Footprint"]
-    %% Style optional step (Vertex Optimization)
+    E --> F["Footprint Plots<br/>and Subplots"]
+    %% Style optional steps (Vertex Optimization, Smooth Centerline)
     style B fill:#eee,stroke:#aaa,color:#666,stroke-width:1px,stroke-dasharray:5 5;
-    click A "../user/check_seed_line" "Check Seed Line"
-    click B "../user/vertex_optimization" "Vertex Optimization"
-    click C "../user/centerline" "Centerline"
-    click D1 "../user/canopy_footprint_abs" "Canopy Footprint Absolute"
-    click D2 "../user/line_footprint_rel" "Canopy Footprint Relative"
-    click E "../user/ground_footprint" "Ground Footprint"
+    style S fill:#eee,stroke:#aaa,color:#666,stroke-width:1px,stroke-dasharray:5 5;
+    click A "https://beratool.github.io/beratools/mapping/user/check_seed_line/" "Check Seed Line"
+    click B "https://beratool.github.io/beratools/mapping/user/vertex_optimization/" "Vertex Optimization"
+    click C "https://beratool.github.io/beratools/mapping/user/centerline/" "Centerline"
+    click D1 "https://beratool.github.io/beratools/mapping/user/canopy_footprint_abs/" "Canopy Footprint Absolute"
+    click D2 "https://beratool.github.io/beratools/mapping/user/canopy_footprint_rel/" "Canopy Footprint Relative"
+    click E "https://beratool.github.io/beratools/mapping/user/ground_footprint/" "Ground Footprint"
+    click S "https://beratool.github.io/beratools/mapping/user/smooth_centerline/" "Smooth Centerline"
+    click F "https://beratool.github.io/beratools/mapping/user/footprint_plots/" "Footprint Plots and Subplots"
 ```
 
 ## Running the tools
@@ -64,13 +81,13 @@ graph TD
     bt centerline --in_line "<lines.gpkg>|<layer>" --in_raster <chm.tif> --out_line "<out.gpkg>|centerline" --proc_segments True -p 4
     ```
 
-    `bt` (also available as `beratools`) reads each tool's parameters from `beratools.json`, converts
+    `bt` (also available as `beratools`) reads each tool's parameters from its module's `tools.json`, converts
     values to the right type and rejects anything that isn't one of a list parameter's allowed values.
 
 === "Python module"
 
     ```bash
-    python -m beratools.tools.centerline --in_line "<lines.gpkg>|<layer>" --in_raster <chm.tif> --out_line "<out.gpkg>|centerline" --proc_segments True
+    python -m beratools.modules.mapping.centerline --in_line "<lines.gpkg>|<layer>" --in_raster <chm.tif> --out_line "<out.gpkg>|centerline" --proc_segments True
     ```
 
     `-p/--processes` sets the requested number of workers, and `-l/--log_level` sets the log level.
@@ -125,7 +142,7 @@ python -m beratools.core.pipeline my_pipeline.json --processes 4
     A step only counts as failed if its tool exits with an error. If a tool prints a warning and
     stops normally instead, the next step then fails on its missing input, so check the log.
 
-Which inputs can link to which outputs is set in `beratools.json`, so new tools can join pipelines
+Which inputs can link to which outputs is set in each module's `tools.json`, so new tools can join pipelines
 without code changes. See [Taking part in pipelines](developer/add_new_tool.md#taking-part-in-pipelines).
 
 ## Data Preparation

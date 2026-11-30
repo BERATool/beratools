@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 280" width="800" height="280" role="img" aria-label="A 100 m tile with a 20 m buffer, and points read per point kept for each tile size">
+<style>@media (prefers-color-scheme: dark) { .f-panel{fill:#1a2327} .s-panel{stroke:#1a2327} .f-fg{fill:#e3eaec} .s-fg{stroke:#e3eaec} .f-muted{fill:#9aabb2} .s-muted{stroke:#9aabb2} .f-line{fill:#33434a} .s-line{stroke:#33434a} .f-accent{fill:#ec8b5e} .s-accent{stroke:#ec8b5e} .f-s500{fill:#22414a} .s-s500{stroke:#22414a} .f-s250{fill:#2f6b7a} .s-s250{stroke:#2f6b7a} .f-s125{fill:#4fa0b4} .s-s125{stroke:#4fa0b4} .f-s100{fill:#a6dbe7} .s-s100{stroke:#a6dbe7} .f-ontile{fill:#12191c} .s-ontile{stroke:#12191c} .f-buffer{fill:#8a5a3c} .s-buffer{stroke:#8a5a3c} .f-skip{fill:#2b363b} .s-skip{stroke:#2b363b} }</style>
+<rect width="800" height="280" rx="6" fill="#ffffff" stroke="#c9d3d7" class="f-panel s-line"/>
+<rect x="30" y="30" width="210" height="210" fill="none" stroke="#c9d3d7" class="s-line" />
+<line x1="100" y1="30" x2="100" y2="240" stroke="#c9d3d7" class="s-line" stroke-width="1" />
+<line x1="30" y1="100" x2="240" y2="100" stroke="#c9d3d7" class="s-line" stroke-width="1" />
+<line x1="170" y1="30" x2="170" y2="240" stroke="#c9d3d7" class="s-line" stroke-width="1" />
+<line x1="30" y1="170" x2="240" y2="170" stroke="#c9d3d7" class="s-line" stroke-width="1" />
+<rect x="86" y="86" width="98" height="98" fill="#e7b28f" class="f-buffer" />
+<rect x="100" y="100" width="70" height="70" fill="#4b8fa3" class="f-s125" />
+<rect x="86" y="86" width="98" height="98" fill="none" stroke="#1b2428" class="s-fg" stroke-dasharray="4 3"/>
+<text x="135" y="140" font-family="'IBM Plex Sans', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="600" text-anchor="middle" fill="#ffffff" class="f-ontile">tile</text>
+<text x="135" y="262" font-family="'IBM Plex Mono', Consolas, 'Roboto Mono', monospace" font-size="12" text-anchor="middle" fill="#5b6a71" class="f-muted">100 m tile, 20 m buffer = 140 m read</text>
+<text x="270" y="40" font-family="'IBM Plex Sans', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="600" text-anchor="start" fill="#1b2428" class="f-fg">kept: the tile</text>
+<text x="270" y="60" font-family="'IBM Plex Mono', Consolas, 'Roboto Mono', monospace" font-size="12" text-anchor="start" fill="#5b6a71" class="f-muted">written to the output file</text>
+<text x="270" y="96" font-family="'IBM Plex Sans', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="600" text-anchor="start" fill="#1b2428" class="f-fg">read only: the buffer</text>
+<text x="270" y="116" font-family="'IBM Plex Mono', Consolas, 'Roboto Mono', monospace" font-size="12" text-anchor="start" fill="#5b6a71" class="f-muted">neighbours' points, for context</text>
+<text x="500" y="30" font-family="'IBM Plex Sans', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="600" text-anchor="start" fill="#1b2428" class="f-fg">Points read per point kept</text>
+<text x="500" y="48" font-family="'IBM Plex Mono', Consolas, 'Roboto Mono', monospace" font-size="12" text-anchor="start" fill="#5b6a71" class="f-muted">square of (size + 2 x buffer) / size</text>
+<text x="500" y="78" font-family="'IBM Plex Sans', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" text-anchor="start" fill="#1b2428" class="f-fg">500 m</text>
+<rect x="556" y="64" width="60.6528" height="16" fill="#d3e6ea" class="f-s500" />
+<rect x="556" y="64" width="52" height="16" fill="none" stroke="#1b2428" class="s-fg" stroke-dasharray="2 2"/>
+<text x="622.653" y="77" font-family="'IBM Plex Mono', Consolas, 'Roboto Mono', monospace" font-size="12" text-anchor="start" fill="#5b6a71" class="f-muted">1.17x (20 m)</text>
+<rect x="556" y="84" width="65.2288" height="8" fill="#d3e6ea" class="f-s500" opacity="0.45"/>
+<text x="627.229" y="93" font-family="'IBM Plex Mono', Consolas, 'Roboto Mono', monospace" font-size="12" text-anchor="start" fill="#5b6a71" class="f-muted">1.25x (30 m)</text>
+<text x="500" y="126" font-family="'IBM Plex Sans', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" text-anchor="start" fill="#1b2428" class="f-fg">250 m</text>
+<rect x="556" y="112" width="69.9712" height="16" fill="#93c3cf" class="f-s250" />
+<rect x="556" y="112" width="52" height="16" fill="none" stroke="#1b2428" class="s-fg" stroke-dasharray="2 2"/>
+<text x="631.971" y="125" font-family="'IBM Plex Mono', Consolas, 'Roboto Mono', monospace" font-size="12" text-anchor="start" fill="#5b6a71" class="f-muted">1.35x (20 m)</text>
+<rect x="556" y="132" width="79.9552" height="8" fill="#93c3cf" class="f-s250" opacity="0.45"/>
+<text x="641.955" y="141" font-family="'IBM Plex Mono', Consolas, 'Roboto Mono', monospace" font-size="12" text-anchor="start" fill="#5b6a71" class="f-muted">1.54x (30 m)</text>
+<text x="500" y="174" font-family="'IBM Plex Sans', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" text-anchor="start" fill="#1b2428" class="f-fg">125 m</text>
+<rect x="556" y="160" width="90.6048" height="16" fill="#4b8fa3" class="f-s125" />
+<rect x="556" y="160" width="52" height="16" fill="none" stroke="#1b2428" class="s-fg" stroke-dasharray="2 2"/>
+<text x="652.605" y="173" font-family="'IBM Plex Mono', Consolas, 'Roboto Mono', monospace" font-size="12" text-anchor="start" fill="#5b6a71" class="f-muted">1.74x (20 m)</text>
+<rect x="556" y="180" width="113.901" height="8" fill="#4b8fa3" class="f-s125" opacity="0.45"/>
+<text x="675.901" y="189" font-family="'IBM Plex Mono', Consolas, 'Roboto Mono', monospace" font-size="12" text-anchor="start" fill="#5b6a71" class="f-muted">2.19x (30 m)</text>
+<text x="500" y="222" font-family="'IBM Plex Sans', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" text-anchor="start" fill="#1b2428" class="f-fg">100 m</text>
+<rect x="556" y="208" width="101.92" height="16" fill="#1d566a" class="f-s100" />
+<rect x="556" y="208" width="52" height="16" fill="none" stroke="#1b2428" class="s-fg" stroke-dasharray="2 2"/>
+<text x="663.92" y="221" font-family="'IBM Plex Mono', Consolas, 'Roboto Mono', monospace" font-size="12" text-anchor="start" fill="#5b6a71" class="f-muted">1.96x (20 m)</text>
+<rect x="556" y="228" width="133.12" height="8" fill="#1d566a" class="f-s100" opacity="0.45"/>
+<text x="695.12" y="237" font-family="'IBM Plex Mono', Consolas, 'Roboto Mono', monospace" font-size="12" text-anchor="start" fill="#5b6a71" class="f-muted">2.56x (30 m)</text>
+<text x="556" y="268" font-family="'IBM Plex Mono', Consolas, 'Roboto Mono', monospace" font-size="12" text-anchor="start" fill="#5b6a71" class="f-muted">dashed box = the tile itself (1x)</text>
+</svg>

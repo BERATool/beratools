@@ -7,6 +7,37 @@ import platform
 import sys
 from enum import Enum
 
+_TRUE_WORDS = frozenset({"true", "1", "yes", "y", "on"})
+_FALSE_WORDS = frozenset({"false", "0", "no", "n", "off"})
+
+
+def to_bool(value, strict=False):
+    """
+    Convert a tool argument (bool, string or other) to a bool.
+
+    Strings are matched case-insensitively against true/false words
+    ("true/1/yes/y/on", "false/0/no/n/off"). Non-strings fall back to
+    ``bool(value)``.
+
+    Args:
+        value: Value to convert.
+        strict: If True, raise ``ValueError`` for anything that is not a bool
+            or a recognised true/false word. If False, unrecognised strings
+            are treated as False.
+
+    """
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        lowered = value.strip().lower()
+        if lowered in _TRUE_WORDS:
+            return True
+        if lowered in _FALSE_WORDS or not strict:
+            return False
+    elif not strict:
+        return bool(value)
+    raise ValueError(f"Invalid boolean value: {value!r}")
+
 
 # TODO: Consider using StrEnum from Python 3.11+
 class StrEnum(str, Enum):
@@ -30,7 +61,7 @@ def compose_tool_kwargs(tool_api):
 
     - Detects mode from --input presence
     - GUI: unpacks --input JSON, adds common args from CLI flags
-    - CLI: parses all args from beratools.json definitions with validation
+    - CLI: parses all args from the tool's tools.json definitions with validation
     - Returns: complete kwargs dict with all parameters
 
     Note: In CLI mode, argparse automatically prints help and exits
@@ -41,7 +72,7 @@ def compose_tool_kwargs(tool_api):
     bt_data = BTData()
     tool_name = bt_data.get_bera_tool_name(tool_api)
     if tool_name is None:
-        raise ValueError(f"Tool API '{tool_api}' not found in beratools.json")
+        raise ValueError(f"Tool API '{tool_api}' not found in any module's tools.json")
     tool_api_name = tool_api
 
     mode_parser = argparse.ArgumentParser(add_help=False)
@@ -66,7 +97,7 @@ def compose_tool_kwargs(tool_api):
 
     else:
         # CLI MODE: parse tool params from CLI args with validation
-        # Load parameter definitions from beratools.json
+        # Load parameter definitions from tools.json
         tool_params = bt_data.get_bera_tool_params(tool_name)
 
         # Helper: Separate parameters by type
@@ -79,7 +110,9 @@ def compose_tool_kwargs(tool_api):
 
         # Build usage string with only required parameters
         required_flags = " ".join([f"--{p.get('variable')}" for p in required_params])
-        custom_usage = f"python {tool_api_name}.py {required_flags}" if required_flags else f"python {tool_api_name}.py"
+        custom_usage = (
+            f"python {tool_api_name}.py {required_flags}" if required_flags else f"python {tool_api_name}.py"
+        )
 
         full_parser = argparse.ArgumentParser(
             prog=tool_name,

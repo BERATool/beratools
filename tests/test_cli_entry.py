@@ -97,10 +97,48 @@ def test_bare_tool_subcommand_prints_help_not_error(capsys):
     assert "error:" not in out.lower()
 
 
+# ---------------------------------------------------------------------------
+# Every installed tool's subcommand; each module's tests check how its own tools' values are parsed
+# ---------------------------------------------------------------------------
+
+ALL_ALIASES = sorted(entry.tool_aliases())
+
+
+def test_help_lists_every_tool(capsys):
+    with pytest.raises(SystemExit):
+        entry.run(argv=["--help"], prog_name="bt")
+
+    out = capsys.readouterr().out
+    for alias in ALL_ALIASES:
+        assert alias in out
+
+
 def test_list_tools_prints_every_alias(capsys):
     code = entry.run(argv=["list-tools"], prog_name="bt")
     assert code == 0
 
     out = capsys.readouterr().out
-    for alias, tool_api in entry.TOOL_ALIASES.items():
+    for alias, tool_api in entry.tool_aliases().items():
         assert f"- {alias} ({tool_api})" in out
+
+
+@pytest.mark.parametrize("alias", ALL_ALIASES)
+def test_alias_maps_to_tool_in_registry(alias):
+    tools_cfg = entry._load_tools_config()
+    tool_api = entry.tool_aliases()[alias]
+    assert tool_api in tools_cfg
+    assert callable(entry._resolve_tool_function(tool_api))
+
+
+@pytest.mark.parametrize("alias", ALL_ALIASES)
+def test_every_bare_tool_subcommand_prints_help(capsys, alias):
+    code = entry.run(argv=[alias], prog_name="bt")
+    assert code == 0
+
+    out = capsys.readouterr().out
+    assert f"usage: bt {alias}" in out
+    assert "Required Parameters" in out
+    tool_cfg = entry._load_tools_config()[entry.tool_aliases()[alias]]
+    first_required = next(p["variable"] for p in tool_cfg["parameters"] if not p.get("optional"))
+    assert f"--{first_required}" in out
+    assert "error:" not in out.lower()

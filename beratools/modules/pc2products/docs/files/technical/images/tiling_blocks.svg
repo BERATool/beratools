@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 250" width="800" height="250" role="img" aria-label="Four 500 m blocks split into 1, 4, 16 and 25 tiles">
+<style>@media (prefers-color-scheme: dark) { .f-panel{fill:#1a2327} .s-panel{stroke:#1a2327} .f-fg{fill:#e3eaec} .s-fg{stroke:#e3eaec} .f-muted{fill:#9aabb2} .s-muted{stroke:#9aabb2} .f-line{fill:#33434a} .s-line{stroke:#33434a} .f-accent{fill:#ec8b5e} .s-accent{stroke:#ec8b5e} .f-s500{fill:#22414a} .s-s500{stroke:#22414a} .f-s250{fill:#2f6b7a} .s-s250{stroke:#2f6b7a} .f-s125{fill:#4fa0b4} .s-s125{stroke:#4fa0b4} .f-s100{fill:#a6dbe7} .s-s100{stroke:#a6dbe7} .f-ontile{fill:#12191c} .s-ontile{stroke:#12191c} .f-buffer{fill:#8a5a3c} .s-buffer{stroke:#8a5a3c} .f-skip{fill:#2b363b} .s-skip{stroke:#2b363b} }</style>
+<rect width="800" height="250" rx="6" fill="#ffffff" stroke="#c9d3d7" class="f-panel s-line"/>
+<rect x="30" y="20" width="150" height="150" fill="#d3e6ea" class="f-s500" />
+<rect x="30" y="20" width="150" height="150" fill="none" stroke="#1b2428" class="s-fg" />
+<text x="105" y="196" font-family="'IBM Plex Sans', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="600" text-anchor="middle" fill="#1b2428" class="f-fg">500 m tiles</text>
+<text x="105" y="216" font-family="'IBM Plex Mono', Consolas, 'Roboto Mono', monospace" font-size="12" text-anchor="middle" fill="#5b6a71" class="f-muted">1 per block</text>
+<text x="105" y="234" font-family="'IBM Plex Mono', Consolas, 'Roboto Mono', monospace" font-size="12" text-anchor="middle" fill="#5b6a71" class="f-muted">sparsest</text>
+<rect x="220" y="20" width="150" height="150" fill="#93c3cf" class="f-s250" />
+<line x1="295" y1="20" x2="295" y2="170" stroke="#ffffff" class="s-panel" stroke-width="1.5" />
+<line x1="220" y1="95" x2="370" y2="95" stroke="#ffffff" class="s-panel" stroke-width="1.5" />
+<rect x="220" y="20" width="150" height="150" fill="none" stroke="#1b2428" class="s-fg" />
+<text x="295" y="196" font-family="'IBM Plex Sans', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="600" text-anchor="middle" fill="#1b2428" class="f-fg">250 m tiles</text>
+<text x="295" y="216" font-family="'IBM Plex Mono', Consolas, 'Roboto Mono', monospace" font-size="12" text-anchor="middle" fill="#5b6a71" class="f-muted">4 per block</text>
+<text x="295" y="234" font-family="'IBM Plex Mono', Consolas, 'Roboto Mono', monospace" font-size="12" text-anchor="middle" fill="#5b6a71" class="f-muted"></text>
+<rect x="410" y="20" width="150" height="150" fill="#4b8fa3" class="f-s125" />
+<line x1="447.5" y1="20" x2="447.5" y2="170" stroke="#ffffff" class="s-panel" stroke-width="1.5" />
+<line x1="410" y1="57.5" x2="560" y2="57.5" stroke="#ffffff" class="s-panel" stroke-width="1.5" />
+<line x1="485" y1="20" x2="485" y2="170" stroke="#ffffff" class="s-panel" stroke-width="1.5" />
+<line x1="410" y1="95" x2="560" y2="95" stroke="#ffffff" class="s-panel" stroke-width="1.5" />
+<line x1="522.5" y1="20" x2="522.5" y2="170" stroke="#ffffff" class="s-panel" stroke-width="1.5" />
+<line x1="410" y1="132.5" x2="560" y2="132.5" stroke="#ffffff" class="s-panel" stroke-width="1.5" />
+<rect x="410" y="20" width="150" height="150" fill="none" stroke="#1b2428" class="s-fg" />
+<text x="485" y="196" font-family="'IBM Plex Sans', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="600" text-anchor="middle" fill="#1b2428" class="f-fg">125 m tiles</text>
+<text x="485" y="216" font-family="'IBM Plex Mono', Consolas, 'Roboto Mono', monospace" font-size="12" text-anchor="middle" fill="#5b6a71" class="f-muted">16 per block</text>
+<text x="485" y="234" font-family="'IBM Plex Mono', Consolas, 'Roboto Mono', monospace" font-size="12" text-anchor="middle" fill="#5b6a71" class="f-muted"></text>
+<rect x="600" y="20" width="150" height="150" fill="#1d566a" class="f-s100" />
+<line x1="630" y1="20" x2="630" y2="170" stroke="#ffffff" class="s-panel" stroke-width="1.5" />
+<line x1="600" y1="50" x2="750" y2="50" stroke="#ffffff" class="s-panel" stroke-width="1.5" />
+<line x1="660" y1="20" x2="660" y2="170" stroke="#ffffff" class="s-panel" stroke-width="1.5" />
+<line x1="600" y1="80" x2="750" y2="80" stroke="#ffffff" class="s-panel" stroke-width="1.5" />
+<line x1="690" y1="20" x2="690" y2="170" stroke="#ffffff" class="s-panel" stroke-width="1.5" />
+<line x1="600" y1="110" x2="750" y2="110" stroke="#ffffff" class="s-panel" stroke-width="1.5" />
+<line x1="720" y1="20" x2="720" y2="170" stroke="#ffffff" class="s-panel" stroke-width="1.5" />
+<line x1="600" y1="140" x2="750" y2="140" stroke="#ffffff" class="s-panel" stroke-width="1.5" />
+<rect x="600" y="20" width="150" height="150" fill="none" stroke="#1b2428" class="s-fg" />
+<text x="675" y="196" font-family="'IBM Plex Sans', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="600" text-anchor="middle" fill="#1b2428" class="f-fg">100 m tiles</text>
+<text x="675" y="216" font-family="'IBM Plex Mono', Consolas, 'Roboto Mono', monospace" font-size="12" text-anchor="middle" fill="#5b6a71" class="f-muted">25 per block</text>
+<text x="675" y="234" font-family="'IBM Plex Mono', Consolas, 'Roboto Mono', monospace" font-size="12" text-anchor="middle" fill="#5b6a71" class="f-muted">densest</text>
+</svg>

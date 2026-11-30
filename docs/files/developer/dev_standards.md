@@ -37,3 +37,17 @@ Mypy can be run with:
 ``` bash
 mypy .
 ```
+
+## R Code
+
+The processing for every PC2Products tool lives in `beratools/modules/pc2products/r_scripts_collection.r`.
+
+- Keep one R function per algorithm variant (for example `dtm_by_tin`, `dtm_by_knnidw`,
+  `dtm_by_kriging`), and call it from the tool's Python wrapper.
+- Take the most workers as an argument from Python (`r_common.r_max_workers`) rather than
+  detecting cores in R, and start the workers with `apply_tiling` (or `start_workers`), which
+  sizes them for the free memory and shares the other cores out as lidR threads.
+- Use the shared helpers (`detect_normalized`, `detect_ground_classified`, `mosaic_catalog_outputs`)
+  instead of copying their logic.
+- List every R package a function needs in the wrapper's `check_r_packages_installation` call, and
+  add new packages to the R package table on the installation page.

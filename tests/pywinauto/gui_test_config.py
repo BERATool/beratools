@@ -1,20 +1,21 @@
 """
 GUI test configuration: test data paths and tool parameter values.
 
-All file paths point to existing test data in tests/data/.
+All file paths point to existing test data in  beratools/modules/mapping/tests/data/.
 Output files go to a temporary directory created per test session.
 """
 
 from pathlib import Path
 
-TESTDATA_DIR = Path(__file__).resolve().parents[1] / "data"
+TESTDATA_DIR = Path(__file__).resolve().parents[2] / "beratools" / "modules" / "mapping" / "tests" / "data"
 
 
 def make_test_data(testdata_dir, output_dir):
-    """Build TEST_DATA dict with resolved paths.
+    """
+    Build TEST_DATA dict with resolved paths.
 
     Args:
-        testdata_dir: Path to tests/data/ with existing .gpkg and .tif files.
+        testdata_dir: Path to beratools/modules/mapping/tests/data/ with existing .gpkg and .tif files.
         output_dir: Path to a temporary output directory for test results.
     """
     return {
@@ -129,21 +130,10 @@ def make_test_data(testdata_dir, output_dir):
                 "layer": "footprint_ground",
             },
         },
-        "Feature Buffer": {
-            "in_feature": {
-                "path": str(testdata_dir / "integration_aoi.gpkg"),
-                "layer": "seed_lines_checked",
-            },
-            "buffer_dist": 10.0,
-            "out_feature": {
-                "path": str(output_dir / "gui_test_output.gpkg"),
-                "layer": "buffered",
-            },
-        },
     }
 
 
-# Parameter type lookup from beratools.json (variable -> type info)
+# Parameter type lookup from the modules' tools.json (variable -> type info)
 PARAM_TYPES = {
     # Check Seed Lines
     "in_line": {"type": "file", "subtype": "vector"},
@@ -184,14 +174,10 @@ PARAM_TYPES = {
     "n_samples": {"type": "number", "subtype": "int"},
     "offset": {"type": "number", "subtype": "float"},
     "max_width": {"type": "list", "subtype": "bool"},
-    # Feature Buffer
-    "in_feature": {"type": "file", "subtype": "vector"},
-    "buffer_dist": {"type": "number", "subtype": "float"},
-    "out_feature": {"type": "file", "subtype": "vector"},
 }
 
 
-# Tool-specific parameter labels from beratools.json
+# Tool-specific parameter labels from the modules' tools.json
 TOOL_PARAM_LABELS = {
     "Check Seed Lines": {
         "in_line": "Seed Line",
@@ -252,10 +238,5 @@ TOOL_PARAM_LABELS = {
         "offset": "Perpendicular line length (m)",
         "max_width": "Use maximum width",
         "out_footprint": "Output Ground Footprint",
-    },
-    "Feature Buffer": {
-        "in_feature": "Input Feature Class",
-        "buffer_dist": "Buffer Distance (m)",
-        "out_feature": "Output Buffered Features",
     },
 }

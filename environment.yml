@@ -6,7 +6,8 @@ channels:
   - conda-forge
   - bera_tools
 dependencies:
-  - python>=3.12,<3.14
+  # 3.12: rpy2-rinterface 3.6.7 has no Python 3.13 Windows wheel, so pip would try to compile it
+  - python=3.12
   - dask
   - gdal>=3.12,<4
   - geopandas
@@ -19,10 +20,24 @@ dependencies:
   - scikit-image>=0.24.0
   - tqdm
   - xarray-spatial
+  - numba
   - tabulate
+  - jsonschema
+  - packaging
   - python-igraph
   - psutil
+  - laspy
+  - lazrs-python
+  - scipy
   - hydra-core
   - pip
+  # R for the PC2Products LiDAR tools: they install the R packages they need (lidR, terra, sf, ...) on first use
+  - r-base>=4.5,<4.6
+  - pip:
+      # conda-forge has no win-64 rpy2 build for R 4.5, so install it from PyPI.
+      # PyPI has no Linux wheels, so on Linux pip compiles rpy2 (needs a C compiler). On Linux and
+      # macOS, pixi.toml is the easier route, or replace this line with conda-forge's rpy2:
+      #   conda install -n bera -c conda-forge rpy2
+      - rpy2
 variables:
   {}

@@ -14,21 +14,21 @@ Description:
 """
 
 import concurrent.futures as con_futures
-import warnings
-import multiprocessing
-from beratools.core.logger import Logger
 import logging
 import logging.handlers
+import multiprocessing
+import warnings
 from multiprocessing.pool import Pool
-import psutil
 
 import geopandas as gpd
 import pandas as pd
+import psutil
 from tqdm.auto import tqdm
 
 import beratools.core.constants as bt_const
-from beratools.utility.tool_args import CallMode, determine_cpu_core_limit
+from beratools.core.logger import Logger
 from beratools.gui.bt_data import BTData
+from beratools.utility.tool_args import CallMode, determine_cpu_core_limit
 
 bt = BTData()
 warnings.simplefilter(action="ignore", category=FutureWarning)
@@ -108,10 +108,27 @@ def listener_process(queue, logfile,logger_name=None):
         handler.flush()
         handler.close()
 
+def _stop_log_listener(log_queue, listener, timeout=10):
+    """
+    Stop the log listener process without leaving anything that blocks interpreter exit.
+
+    multiprocessing joins non-daemon children at exit, and the queue joins its feeder
+    thread, so a listener that never receives the sentinel would hang the process forever.
+    """
+    try:
+        log_queue.put(None, timeout=timeout)
+    except Exception:
+        pass
+    listener.join(timeout=timeout)
+    if listener.is_alive():
+        listener.terminate()
+        listener.join()
+    log_queue.cancel_join_thread()
+    log_queue.close()
+
+
 def configure_worker_logging(queue):
-    """
-    Configure worker process logger.
-    """
+    """Configure worker process logger."""
     Logger.set_queue(queue)
     root = logging.getLogger()
     root.handlers.clear()
@@ -150,11 +167,18 @@ def execute_multiprocessing(
             print("Using {} CPU cores".format(processes), flush=True)
             log_file = bt.get_logger_file_name(logger_name)
             log_queue = multiprocessing.Queue(maxsize=50000)
-            listener = multiprocessing.Process(target=listener_process, args=(log_queue, log_file,logger_name),daemon=False, )
+            listener = multiprocessing.Process(
+                target=listener_process,
+                args=(log_queue, log_file, logger_name),
+                daemon=False,
+            )
             listener.start()
             try:
-                with Pool(processes,maxtasksperchild=100,initializer=configure_worker_logging,
-                          initargs=(log_queue,)) as pool:
+                # Not "with Pool(...)": its __exit__ calls terminate(), which can kill a worker
+                # while it holds log_queue's write lock and leave the listener blocked forever.
+                pool = Pool(processes, maxtasksperchild=100, initializer=configure_worker_logging,
+                            initargs=(log_queue,))
+                try:
                     with tqdm(total=total_steps, disable=verbose) as pbar:
                         for result in pool.imap_unordered(in_func, in_data):
                             if result_is_valid(result):
@@ -165,9 +189,13 @@ def execute_multiprocessing(
                                 print_msg(app_name, step, total_steps)
                             else:
                                 pbar.update()
+                    pool.close()
+                    pool.join()  # let workers exit cleanly and flush their log records
+                except BaseException:
+                    pool.terminate()
+                    raise
             finally:
-                log_queue.put(None)
-                listener.join(timeout=10)
+                _stop_log_listener(log_queue, listener)
         elif mode == bt_const.ParallelMode.SEQUENTIAL:
             print("Sequential processing started...", flush=True)
             with tqdm(total=total_steps, disable=verbose) as pbar:
@@ -186,7 +214,14 @@ def execute_multiprocessing(
             print("Using {} CPU cores".format(processes), flush=True)
             log_file = bt.get_logger_file_name(logger_name)
             log_queue = multiprocessing.Queue(maxsize=50000)
-            listener = multiprocessing.Process(target=listener_process, args=(log_queue, log_file,),daemon=False, )
+            listener = multiprocessing.Process(
+                target=listener_process,
+                args=(
+                    log_queue,
+                    log_file,
+                ),
+                daemon=False,
+            )
             listener.start()
             try:
                 with con_futures.ProcessPoolExecutor(
@@ -208,8 +243,7 @@ def execute_multiprocessing(
                             else:
                                 pbar.update()
             finally:
-                log_queue.put(None)
-                listener.join(timeout=10)
+                _stop_log_listener(log_queue, listener)
     except Exception as e:
         print(e)
         return None

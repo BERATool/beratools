@@ -3,7 +3,7 @@ authors = ["Richard <502763+RichardQZeng@users.noreply.github.com>"]
 channels = ["nodefaults", "bera_tools", "conda-forge"]
 description = "BERA Tools is toolset to extract and assess line features in forest"
 name = "bera"
-platforms = ["win-64", "linux-64"]
+platforms = ["win-64", "linux-64", "osx-64", "osx-arm64"]
 version = "0.1.0"
 
 [tasks]
@@ -15,7 +15,7 @@ python = "3.12.*"
 dask = "*"
 gdal = ">=3.12,<4"
 geopandas = "*"
-pandas = ">=2.0"
+pandas = ">2.0"
 networkit = "*"
 numpy = ">=1.26,<2.4"
 pyarrow = "*"
@@ -25,18 +25,60 @@ pyqt = "*"
 rasterio = "*"
 scikit-image = ">=0.24.0"
 tabulate = "*"
+jsonschema = "*"
+packaging = "*"
 tqdm = "*"
 xarray-spatial = "*"
+numba = "*"
 pytest = "*"
 pytest-qt = "*"
 pytest-cov = "*"
 coverage = "*"
 python-igraph = "*"
 psutil = "*"
+laspy = "*"
+lazrs-python = "*"
+scipy = "*"
 hydra-core = "*"
 
+# R for the PC2Products LiDAR tools: they install the R packages they need (lidR, terra, sf, ...)
+# into this R on first use. Held at 4.5.x because conda-forge's Linux/macOS rpy2 is only built for R 4.5.
+r-base = ">=4.5,<4.6"
+ruff = ">=0.17.3,<0.18"
+
+# Linux and macOS: rpy2 and the R packages come from conda-forge (built for R 4.5).
+# The GDAL/GEOS/PROJ-linked R packages (terra, sf, ...) fail to compile from CRAN source against the
+# pixi R, so take the prebuilt conda-forge builds. win-64 keeps installing CRAN binaries at runtime
+# (conda-forge has no R 4.5 win-64 builds).
+[target.unix.dependencies]
+rpy2 = "*"
+r-future = "*"
+r-terra = "*"
+r-sp = "*"
+r-raster = "*"
+r-stars = "*"
+r-sf = "*"
+r-gstat = "*"
+
+# conda-forge has R 4.5 builds of lidR, rlas and RCSF for linux-64 and osx-64 but not osx-arm64.
+# On osx-arm64 the tools install them from CRAN on first use; they are C++ only (no GDAL), so they
+# compile with the Xcode Command Line Tools.
+[target.linux-64.dependencies]
+r-lidr = "*"
+r-rlas = "*"
+r-rcsf = "*"
+
+[target.osx-64.dependencies]
+r-lidr = "*"
+r-rlas = "*"
+r-rcsf = "*"
+
+# conda-forge has no win-64 rpy2 build for R 4.5, so install it from PyPI. Keep Python at 3.12 here:
+# rpy2-rinterface 3.6.7 has no cp313 win_amd64 wheel, so pip would try to compile it on Python 3.13.
+[target.win-64.pypi-dependencies]
+rpy2 = "*"
+
 [pypi-dependencies]
-hatch-vcs = "*"
 beratools = { path = ".", editable = true }
 zensical = "==0.0.53"
 mkdocstrings = "*"

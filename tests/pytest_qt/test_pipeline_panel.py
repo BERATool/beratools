@@ -2,24 +2,36 @@
 Pipeline panel tests using pytest-qt.
 
 Tests dragging tools into the pipeline, linking, reordering, editing a step in the tool form,
-saving/loading, and running the steps one after another.
+saving/loading, and running the steps one after another. They use the Mapping tools, which come
+with the frame; the tests of folder and raster file links need the PC2Products tools and are
+skipped without them.
 """
 
 from unittest.mock import MagicMock, patch
 
 import pytest
+from frame_test_utils import requires_tools
 from PyQt5 import QtCore, QtWidgets
 
 from beratools.gui.pipeline_panel import tool_name_from_mime
 
 pytestmark = pytest.mark.gui_qt
 
-SEEDS = "Check Seed Lines"
-VERTEX = "Vertex Optimization"
-CENTERLINE = "Centerline"
-FOOTPRINT = "Canopy Footprint (Absolute Threshold)"
+# Mapping tools: each reads a line, and all but the footprint tools write one
+SEED = "Check Seed Lines"
+CENTER = "Centerline"
+SMOOTH = "Smooth Centerline"
+FOOT = "Canopy Footprint (Absolute Threshold)"
 GROUND = "Ground Footprint"
-BUFFER = "Feature Buffer"
+
+# PC2Products tools, for the folder and raster file links
+CSF = "Ground Classify Using CSF"
+DTM = "Generate DTM from LiDAR Data"
+HH = "Detect Hummock and Hollow from LiDAR Data"
+SEISMIC = "Seismic Line Disturbance Analysis"
+needs_pc2products = requires_tools(
+    "rpy_gnd_csf", "rpy_dtm_by", "rpy_PC2hummock_hollow", "rpy_seismic_line_analysis", "rpy_dtw"
+)
 
 
 @pytest.fixture
@@ -34,32 +46,32 @@ def _labels(panel):
 
 def test_tool_tree_drag_carries_tool_name(main_window):
     tree = main_window.tree_view
-    index = tree.tags_model.mapFromSource(tree.get_tool_index(CENTERLINE))
+    index = tree.tags_model.mapFromSource(tree.get_tool_index(CENTER))
     mime = tree.tags_model.mimeData([index])
-    assert tool_name_from_mime(mime) == CENTERLINE
+    assert tool_name_from_mime(mime) == CENTER
 
 
-def test_added_tool_links_to_line_step(panel):
-    panel.add_tool(SEEDS)
-    panel.add_tool(CENTERLINE)
-    panel.add_tool(BUFFER)
+def test_added_tool_links_to_latest_line(panel):
+    panel.add_tool(SEED)
+    panel.add_tool(CENTER)
+    panel.add_tool(FOOT)
 
-    assert _labels(panel) == [f"1. {SEEDS}", f"2. {CENTERLINE}   \u2190 step 1", f"3. {BUFFER}"]
+    assert _labels(panel) == [f"1. {SEED}", f"2. {CENTER}   \u2190 step 1", f"3. {FOOT}   \u2190 step 2"]
     assert panel.steps[1]["links"] == {"in_line": panel.steps[0]["id"]}
 
 
 def test_inputs_link_to_matching_steps(panel):
-    panel.add_tool(SEEDS)
-    panel.add_tool(CENTERLINE)
-    panel.add_tool(FOOTPRINT)
+    panel.add_tool(SEED)
+    panel.add_tool(CENTER)
+    panel.add_tool(FOOT)
     panel.add_tool(GROUND)
 
-    seeds, centerline, footprint, ground = panel.steps
-    assert ground["links"] == {"in_line": centerline["id"], "in_footprint": footprint["id"]}
+    seed, center, foot, ground = panel.steps
+    assert ground["links"] == {"in_line": center["id"], "in_footprint": foot["id"]}
     assert _labels(panel)[3] == f"4. {GROUND}   \u2190 steps 2, 3"
     # only steps that produce a footprint are offered for in_footprint
     combo = panel.link_combos["in_footprint"]
-    assert [combo.itemData(i) for i in range(combo.count())] == [None, footprint["id"]]
+    assert [combo.itemData(i) for i in range(combo.count())] == [None, foot["id"]]
     assert set(panel.link_combos) == {"in_line", "in_footprint"}
 
 
@@ -69,24 +81,26 @@ def test_category_drop_is_ignored(panel):
 
 
 def test_move_and_remove_steps(panel):
-    panel.add_tool(SEEDS)
-    panel.add_tool(CENTERLINE)
-    panel.add_tool(BUFFER)
+    panel.add_tool(SEED)
+    panel.add_tool(CENTER)
+    panel.add_tool(FOOT)
 
     panel.move_step(2, 0)
-    assert [s["tool_api"] for s in panel.steps] == ["tool_template", "check_seed_line", "centerline"]
+    assert [s["tool_api"] for s in panel.steps] == [
+        "canopy_footprint_absolute", "check_seed_line", "centerline"
+    ]
 
     panel.list_widget.setCurrentRow(1)
     panel.remove_step()
-    assert [s["tool_api"] for s in panel.steps] == ["tool_template", "centerline"]
-    # links to the removed step are dropped
+    assert [s["tool_api"] for s in panel.steps] == ["canopy_footprint_absolute", "centerline"]
+    # links to the removed step are dropped, and a footprint isn't a line
     assert all(s["links"] == {} for s in panel.steps)
 
 
 def test_remove_relinks_to_earlier_step(panel):
-    panel.add_tool(SEEDS)
-    panel.add_tool(VERTEX)
-    panel.add_tool(CENTERLINE)
+    panel.add_tool(SEED)
+    panel.add_tool(SMOOTH)
+    panel.add_tool(CENTER)
     assert panel.steps[2]["links"] == {"in_line": panel.steps[1]["id"]}
 
     panel.list_widget.setCurrentRow(1)
@@ -95,132 +109,138 @@ def test_remove_relinks_to_earlier_step(panel):
 
 
 def test_insert_and_move_relink_steps(panel):
-    panel.add_tool(SEEDS)
-    panel.add_tool(CENTERLINE)
-    panel.add_tool(BUFFER, row=1)  # doesn't produce lines, so the centerline still reads the seeds
-    seeds, buffer, centerline = panel.steps
-    assert centerline["links"] == {"in_line": seeds["id"]}
+    panel.add_tool(SEED)
+    panel.add_tool(CENTER)
+    panel.add_tool(FOOT, row=1)  # doesn't write a line, so Centerline still reads the seed lines
+    seed, foot, center = panel.steps
+    assert center["links"] == {"in_line": seed["id"]}
 
-    panel.add_tool(VERTEX, row=1)  # the centerline now reads the optimized lines
-    vertex = panel.steps[1]
-    assert vertex["links"] == {"in_line": seeds["id"]}
-    assert buffer["links"] == {}
-    assert centerline["links"] == {"in_line": vertex["id"]}
+    panel.add_tool(SMOOTH, row=1)  # the others now read the smoothed lines
+    smooth = panel.steps[1]
+    assert smooth["links"] == {"in_line": seed["id"]}
+    assert foot["links"] == center["links"] == {"in_line": smooth["id"]}
 
-    panel.move_step(1, 4)  # vertex optimization last: the centerline reads the seeds again
-    assert [s["tool_api"] for s in panel.steps] == ["check_seed_line", "tool_template", "centerline", "vertex_optimization"]
-    assert centerline["links"] == {"in_line": seeds["id"]}
-    assert vertex["links"] == {"in_line": centerline["id"]}
+    panel.move_step(1, 4)  # smoothing last: the others read the seed lines again
+    assert [s["tool_api"] for s in panel.steps] == [
+        "check_seed_line",
+        "canopy_footprint_absolute",
+        "centerline",
+        "smooth_centerline",
+    ]
+    assert foot["links"] == center["links"] == {"in_line": seed["id"]}
+    assert smooth["links"] == {"in_line": center["id"]}
 
 
 def test_link_combo_unlinks_step(panel, qtbot):
-    panel.add_tool(SEEDS)
-    panel.add_tool(CENTERLINE)
+    panel.add_tool(SEED)
+    panel.add_tool(CENTER)
 
     combo = panel.link_combos["in_line"]
     assert combo.currentData() == panel.steps[0]["id"]
     panel.link_changed("in_line", combo.findData(None))
     assert panel.steps[1]["links"] == {}
-    qtbot.waitUntil(lambda: _labels(panel)[1] == f"2. {CENTERLINE}")
+    qtbot.waitUntil(lambda: _labels(panel)[1] == f"2. {CENTER}")
 
 
 def test_selected_step_edits_are_stored(main_window, panel):
-    panel.add_tool(SEEDS)
-    panel.add_tool(CENTERLINE)
-    panel.steps[0]["args"]["out_line"] = "D:/lines.gpkg|checked"
+    panel.add_tool(SEED)
+    panel.add_tool(CENTER)
+    panel.steps[0]["args"]["out_line"] = "D:/lines.gpkg|seed_lines_checked"
     panel.list_widget.setCurrentRow(0)
     panel.list_widget.setCurrentRow(1)
 
     assert main_window.pipeline_step is panel.steps[1]
-    assert main_window.btn_layout_top.itemAt(0).widget().text() == f"Step 2: {CENTERLINE}"
+    assert main_window.btn_layout_top.itemAt(0).widget().text() == f"Step 2: {CENTER}"
     in_widget = main_window.tool_widget.widgets_by_variable["in_line"]
     assert not in_widget.isEnabled()
-    assert in_widget.in_file.placeholderText() == "D:/lines.gpkg|checked"
+    assert in_widget.in_file.placeholderText() == "D:/lines.gpkg|seed_lines_checked"
 
-    main_window.tool_widget.widgets_by_variable["line_radius"].data_input.setValue(25)
-    assert float(panel.steps[1]["args"]["line_radius"]) == 25
+    main_window.tool_widget.widgets_by_variable["in_raster"].in_file.setText("D:/chm.tif")
+    assert panel.steps[1]["args"]["in_raster"] == "D:/chm.tif"
 
     # choosing a tool from the tree stops editing the step
-    main_window.set_tool(BUFFER)
+    main_window.set_tool(FOOT)
     assert main_window.pipeline_step is None
-    assert float(panel.steps[1]["args"]["line_radius"]) == 25
+    assert panel.steps[1]["args"]["in_raster"] == "D:/chm.tif"
 
 
 def test_clicking_selected_tool_leaves_step(main_window, panel):
-    main_window.set_tool(BUFFER)
-    panel.add_tool(SEEDS)
+    main_window.set_tool(FOOT)
+    panel.add_tool(SEED)
     assert main_window.pipeline_step is panel.steps[0]
 
     # the tool is still selected in the tree, so only the click tells the window to show it
     tree = main_window.tree_view
-    tree.tree_item_clicked(tree.tags_model.mapFromSource(tree.get_tool_index(BUFFER)))
+    tree.tree_item_clicked(tree.tags_model.mapFromSource(tree.get_tool_index(FOOT)))
     assert main_window.pipeline_step is None
-    assert main_window.btn_layout_top.itemAt(0).widget().text() == BUFFER
+    assert main_window.btn_layout_top.itemAt(0).widget().text() == FOOT
 
 
 def test_clicking_history_tool_leaves_step(main_window, panel):
-    main_window.set_tool(BUFFER)
-    panel.add_tool(SEEDS)
+    main_window.set_tool(FOOT)
+    panel.add_tool(SEED)
     assert main_window.pipeline_step is panel.steps[0]
 
     history = main_window.tool_history
-    history.set_data_list([BUFFER])
+    history.set_data_list([FOOT])
     history.item_clicked(history.list_model.index(0, 0))
     assert main_window.pipeline_step is None
-    assert main_window.btn_layout_top.itemAt(0).widget().text() == BUFFER
+    assert main_window.btn_layout_top.itemAt(0).widget().text() == FOOT
 
 
 def test_tool_values_kept_while_editing_steps(main_window, panel):
-    main_window.set_tool(CENTERLINE)
-    main_window.tool_widget.widgets_by_variable["line_radius"].data_input.setValue(30)
-    panel.add_tool(CENTERLINE)
-    main_window.tool_widget.widgets_by_variable["line_radius"].data_input.setValue(40)
+    main_window.set_tool(CENTER)
+    main_window.tool_widget.widgets_by_variable["in_raster"].in_file.setText("D:/my_chm.tif")
+    panel.add_tool(SEED)
+    main_window.tool_widget.widgets_by_variable["in_raster"].in_file.setText("D:/step_chm.tif")
 
-    main_window.set_tool(CENTERLINE)
-    assert main_window.tool_widget.widgets_by_variable["line_radius"].data_input.value() == 30
-    assert float(panel.steps[0]["args"]["line_radius"]) == 40
+    main_window.set_tool(CENTER)
+    assert main_window.tool_widget.widgets_by_variable["in_raster"].in_file.text() == "D:/my_chm.tif"
+    assert panel.steps[0]["args"]["in_raster"] == "D:/step_chm.tif"
 
 
 def test_switching_tabs_switches_between_tool_and_step(main_window, panel):
-    main_window.set_tool(BUFFER)
-    panel.add_tool(SEEDS)
-    panel.add_tool(CENTERLINE)
+    main_window.set_tool(FOOT)
+    panel.add_tool(SEED)
+    panel.add_tool(CENTER)
     panel.list_widget.setCurrentRow(0)
 
     main_window.left_tabs.setCurrentWidget(main_window.tool_history)
     assert main_window.pipeline_step is None
-    assert main_window.btn_layout_top.itemAt(0).widget().text() == BUFFER
+    assert main_window.btn_layout_top.itemAt(0).widget().text() == FOOT
 
     main_window.left_tabs.setCurrentWidget(panel)
     assert main_window.pipeline_step is panel.steps[0]
-    assert main_window.btn_layout_top.itemAt(0).widget().text() == f"Step 1: {SEEDS}"
+    assert main_window.btn_layout_top.itemAt(0).widget().text() == f"Step 1: {SEED}"
 
 
 def test_removing_last_step_shows_tool_again(main_window, panel):
-    main_window.set_tool(BUFFER)
-    panel.add_tool(SEEDS)
+    main_window.set_tool(FOOT)
+    panel.add_tool(SEED)
     panel.remove_step()
     assert main_window.pipeline_step is None
-    assert main_window.btn_layout_top.itemAt(0).widget().text() == BUFFER
+    assert main_window.btn_layout_top.itemAt(0).widget().text() == FOOT
 
 
-def test_linked_footprint_input_shows_source_output(main_window, panel):
-    panel.add_tool(SEEDS)
-    panel.add_tool(CENTERLINE)
-    panel.add_tool(FOOTPRINT)
-    panel.add_tool(GROUND)
-    panel.steps[2]["args"]["out_footprint"] = "D:/footprint.gpkg|footprint"
+@needs_pc2products
+def test_linked_raster_input_shows_file_pattern(main_window, panel):
+    panel.add_tool(CSF)
+    panel.add_tool(DTM)
+    panel.add_tool(HH)
+    panel.add_tool(SEISMIC)
+    panel.steps[1]["args"]["out_folder"] = "D:/rasters"
     panel.list_widget.setCurrentRow(0)
     panel.list_widget.setCurrentRow(3)
 
-    footprint_widget = main_window.tool_widget.widgets_by_variable["in_footprint"]
-    assert not footprint_widget.isEnabled()
-    assert footprint_widget.in_file.placeholderText() == "D:/footprint.gpkg|footprint"
+    dtm_widget = main_window.tool_widget.widgets_by_variable["in_dtm"]
+    assert not dtm_widget.isEnabled()
+    assert dtm_widget.in_file.placeholderText() == "D:/rasters/Merged_*_DTM.tif"
+    assert main_window.tool_widget.widgets_by_variable["in_dtw"].isEnabled()
 
 
 def test_save_and_load(panel, tmp_path):
-    panel.add_tool(SEEDS)
-    panel.add_tool(CENTERLINE)
+    panel.add_tool(SEED)
+    panel.add_tool(CENTER)
     path = (tmp_path / "p.json").as_posix()
 
     with patch("PyQt5.QtWidgets.QFileDialog.getSaveFileName", return_value=(path, "")):
@@ -235,7 +255,7 @@ def test_save_and_load(panel, tmp_path):
 
 
 def test_clear_asks_first(panel):
-    panel.add_tool(SEEDS)
+    panel.add_tool(SEED)
     no = QtWidgets.QMessageBox.StandardButton.No
     with patch("PyQt5.QtWidgets.QMessageBox.question", return_value=no):
         panel.clear_steps()
@@ -248,8 +268,8 @@ def test_clear_asks_first(panel):
 
 
 def test_invalid_pipeline_is_not_run(main_window, panel):
-    panel.add_tool(SEEDS)
-    panel.add_tool(CENTERLINE)
+    panel.add_tool(SEED)
+    panel.add_tool(CENTER)
     panel.steps[0]["args"]["out_line"] = ""
 
     with patch("PyQt5.QtWidgets.QMessageBox.warning") as mock_warning, \
@@ -260,9 +280,9 @@ def test_invalid_pipeline_is_not_run(main_window, panel):
 
 
 def test_pipeline_with_missing_input_is_not_run(main_window, panel, tmp_path):
-    panel.add_tool(SEEDS)
+    panel.add_tool(SEED)
     missing = (tmp_path / "gone.gpkg").as_posix()
-    panel.steps[0]["args"].update(in_line=f"{missing}|seed_lines", out_line=f"{(tmp_path / 'out.gpkg').as_posix()}|checked")
+    panel.steps[0]["args"].update(in_line=f"{missing}|seed_lines", out_line="D:/lines.gpkg|checked")
 
     with patch("PyQt5.QtWidgets.QMessageBox.warning") as mock_warning, \
             patch.object(main_window, "_launch_tool") as mock_launch:
@@ -281,17 +301,13 @@ def _finish(main_window, exit_code):
     main_window.process_finished()
 
 
-def _seeds_and_centerline(panel, tmp_path):
-    seeds_file = tmp_path / "seeds.gpkg"
-    seeds_file.write_text("")
-    panel.add_tool(SEEDS)
-    panel.add_tool(CENTERLINE)
-    panel.steps[0]["args"].update(in_line=f"{seeds_file.as_posix()}|seed_lines", out_line="D:/lines.gpkg|checked")
-    panel.steps[1]["args"]["out_line"] = "D:/lines.gpkg|centerline"
-
-
 def test_pipeline_runs_steps_in_order(main_window, panel, qtbot, tmp_path):
-    _seeds_and_centerline(panel, tmp_path)
+    seeds = tmp_path / "seeds.gpkg"
+    seeds.write_text("")
+    panel.add_tool(SEED)
+    panel.add_tool(CENTER)
+    panel.steps[0]["args"].update(in_line=f"{seeds.as_posix()}|seed_lines", out_line="D:/lines.gpkg|checked")
+    panel.steps[1]["args"]["out_line"] = "D:/lines.gpkg|centerline"
 
     with patch.object(main_window, "_launch_tool") as mock_launch:
         main_window.run_pipeline()
@@ -311,8 +327,10 @@ def test_pipeline_runs_steps_in_order(main_window, panel, qtbot, tmp_path):
     assert "Pipeline completed." in main_window.text_edit.toPlainText()
 
 
-def test_pipeline_stops_when_a_step_fails(main_window, panel, tmp_path):
-    _seeds_and_centerline(panel, tmp_path)
+def test_pipeline_stops_when_a_step_fails(main_window, panel):
+    panel.add_tool(SEED)
+    panel.add_tool(CENTER)
+    panel.steps[0]["args"]["out_line"] = "D:/lines.gpkg|checked"
 
     with patch.object(main_window, "_launch_tool") as mock_launch:
         main_window.run_pipeline()
@@ -323,15 +341,20 @@ def test_pipeline_stops_when_a_step_fails(main_window, panel, tmp_path):
     assert "Pipeline stopped: step 1 failed." in main_window.text_edit.toPlainText()
 
 
-def test_pipeline_stops_when_linked_input_cannot_be_resolved(main_window, panel, qtbot, tmp_path):
-    _seeds_and_centerline(panel, tmp_path)
-    resolve = main_window.__class__.__module__ + ".pipeline.resolve_step_args"
+@needs_pc2products
+def test_pipeline_stops_when_linked_file_is_missing(main_window, panel, qtbot, tmp_path):
+    panel.add_tool(DTM)
+    panel.add_tool("Depth-to-Water from Surface Water")
+    panel.steps[0]["args"].update(
+        in_las_folder=tmp_path.as_posix(), out_folder=(tmp_path / "empty").as_posix()
+    )
 
     with patch.object(main_window, "_launch_tool") as mock_launch:
         main_window.run_pipeline()
-        with patch(resolve, side_effect=FileNotFoundError("Step 1 wrote no file matching *.gpkg")):
-            _finish(main_window, 0)
-            qtbot.waitUntil(lambda: main_window.pipeline_run is None, timeout=2000)
+        _finish(main_window, 0)
+        qtbot.waitUntil(lambda: main_window.pipeline_run is None, timeout=2000)
 
     assert mock_launch.call_count == 1
-    assert "Pipeline stopped before step 2: Step 1 wrote no file matching" in main_window.text_edit.toPlainText()
+    assert (
+        "Pipeline stopped before step 2: Step 1 wrote no file matching" in main_window.text_edit.toPlainText()
+    )

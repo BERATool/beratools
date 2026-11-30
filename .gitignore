@@ -29,6 +29,15 @@ _build
 .aider.*
 .ignore
 /docs/site
+/beratools/modules/*/docs/site
 
+# PC2Products tool outputs from the LiDAR tests
+beratools/modules/pc2products/tests/data/LiDAR/Classified_PC
+beratools/modules/pc2products/tests/data/LiDAR/Normalized_PC
+beratools/modules/pc2products/tests/data/LiDAR/Raster_Output
+# Spatial indexes the LiDAR tools build next to their inputs, and the local large-file test data
+**/tests/data/**/*.lax
+**/tests/data/LiDAR/Large_PC
+**/tests/data/LiDAR/Real_Lidar
 # Hydra run logs from examples/full_workflow.py
 outputs/

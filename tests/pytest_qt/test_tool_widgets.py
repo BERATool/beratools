@@ -13,20 +13,14 @@ import pytest
 from PyQt5 import QtWidgets
 from PyQt5.QtCore import Qt
 
+from beratools.core.registry import get_registry
 from beratools.gui.tool_widgets import ToolWidgets
 
 pytestmark = pytest.mark.gui_qt
 
 SIGNAL_TIMEOUT = 2000
-ALL_TOOL_NAMES = [
-    "Check Seed Lines",
-    "Vertex Optimization",
-    "Centerline",
-    "Canopy Footprint (Absolute Threshold)",
-    "Canopy Footprint (Relative Threshold)",
-    "Ground Footprint",
-    "Feature Buffer",
-]
+# Every installed tool, as the tree shows them
+ALL_TOOL_NAMES = [tool["name"] for tool in get_registry().tools()]
 
 
 # ---------------------------------------------------------------------------
@@ -65,6 +59,42 @@ class TestNumericInputInt:
 
         w = make_numeric_input(self.PARAM)
         assert isinstance(w.data_input, QSpinBox)
+
+
+class TestTextInput:
+    PARAM = {
+        "name": "Dates (YYYY-MM-DD)",
+        "description": "Dates separated by commas.",
+        "variable": "dates",
+        "parameter_type": "Text",
+        "optional": True,
+        "default_value": "",
+    }
+
+    def make(self, qtbot, **overrides):
+        import json
+
+        from beratools.gui.tool_widgets import TextInput
+
+        w = TextInput(json.dumps({**self.PARAM, **overrides}))
+        qtbot.addWidget(w)
+        return w
+
+    def test_default_and_round_trip(self, qtbot):
+        w = self.make(qtbot)
+        assert w.get_value() == {"dates": ""}
+        w.set_value(" 2024-06-21, 2024-08-23 ")
+        assert w.line_edit.text() == " 2024-06-21, 2024-08-23 "
+        assert w.get_value() == {"dates": "2024-06-21, 2024-08-23"}
+        w.set_default_value()
+        assert w.get_value() == {"dates": ""}
+
+    def test_saved_value_and_typing(self, qtbot):
+        w = self.make(qtbot, saved_value="2024-07-06")
+        assert w.line_edit.text() == "2024-07-06"
+        w.line_edit.clear()
+        qtbot.keyClicks(w.line_edit, "2024-06-21")
+        assert w.get_value() == {"dates": "2024-06-21"}
 
 
 class TestNumericInputFloat:
@@ -207,6 +237,16 @@ class TestOptionsInput:
         w = make_options_input(self.PARAM)
         w.combobox.setCurrentIndex(0)
         assert w.value == "50"
+
+    def test_stale_saved_value_falls_back_to_default(self, make_options_input):
+        w = make_options_input({**self.PARAM, "saved_value": "42"})
+        assert w.combobox.currentText() == "90"
+        assert w.get_value() == {"canopy_percentile": "90"}
+
+    def test_set_value_ignores_unknown_option(self, make_options_input):
+        w = make_options_input(self.PARAM)
+        w.set_value("42")
+        assert w.get_value() == {"canopy_percentile": "90"}
 
 
 class TestWidgetSignals:
@@ -842,6 +882,9 @@ class TestToolWidgetsAdvancedVisibility:
         assert widget.in_file.styleSheet()
         assert widget.layer_combo.styleSheet()
         assert tw.get_widgets_arguments() is None
+        assert tw.argument_errors == [
+            f"[Missing input]: Input line: Layer 'seed_lines_vo' not found in: {gpkg}"
+        ]
 
         # choosing a layer that exists clears the flag
         widget.layer_combo.setCurrentIndex(widget._find_layer_index_by_name("seed_lines"))
@@ -849,6 +892,7 @@ class TestToolWidgetsAdvancedVisibility:
         assert widget.in_file.styleSheet() == ""
         assert widget.layer_combo.styleSheet() == ""
         assert tw.get_widgets_arguments() == {"in_line": f"{gpkg}|seed_lines"}
+        assert tw.argument_errors == []
 
     def test_no_history_starts_with_empty_paths(self, qtbot):
         tool_args = [
@@ -870,3 +914,99 @@ class TestToolWidgetsAdvancedVisibility:
         assert widget.in_file.text() == ""
         assert widget.missing_input_error == ""
         assert widget.in_file.styleSheet() == ""
+
+
+# ---------------------------------------------------------------------------
+# MultiFileSelector
+# ---------------------------------------------------------------------------
+
+
+class TestMultiFileSelector:
+    """A "files" parameter: a list of input files."""
+
+    @staticmethod
+    def _tool_args(**overrides):
+        param = {
+            "name": "Input rasters",
+            "description": "Rasters to process",
+            "variable": "in_rasters",
+            "type": "files",
+            "parameter_type": {"FileList": ["raster"]},
+            "optional": False,
+            "default_value": "",
+            "output": False,
+        }
+        param.update(overrides)
+        return [param]
+
+    @staticmethod
+    def _files(tmp_path, *names):
+        paths = []
+        for name in names:
+            path = tmp_path / name
+            path.write_bytes(b"")
+            paths.append(str(path))
+        return paths
+
+    def test_builds_widget_and_returns_list(self, qtbot, tmp_path):
+        from beratools.gui.tool_widgets import MultiFileSelector
+
+        files = self._files(tmp_path, "a.tif", "b.tif")
+        tw = ToolWidgets("Multi", self._tool_args(saved_value=files), show_advanced=True)
+        qtbot.addWidget(tw)
+        widget = tw.widget_list[0]
+
+        assert isinstance(widget, MultiFileSelector)
+        assert widget.get_value() == {"in_rasters": files}
+        assert tw.get_widgets_arguments() == {"in_rasters": files}
+
+    def test_empty_required_list_blocks_run(self, qtbot):
+        tw = ToolWidgets("Multi", self._tool_args(), show_advanced=True)
+        qtbot.addWidget(tw)
+
+        assert tw.get_widgets_arguments() is None
+        assert "not specified" in tw.argument_errors[0]
+
+    def test_missing_file_is_flagged_and_blocks_run(self, qtbot, tmp_path):
+        existing = self._files(tmp_path, "a.tif")
+        missing = str(tmp_path / "gone.tif")
+        tw = ToolWidgets("Multi", self._tool_args(saved_value=existing + [missing]), show_advanced=True)
+        qtbot.addWidget(tw)
+        widget = tw.widget_list[0]
+
+        assert missing in widget.missing_input_error
+        assert tw.get_widgets_arguments() is None
+
+        widget.file_list.item(1).setSelected(True)
+        widget.remove_selected()
+        assert widget.missing_input_error == ""
+        assert tw.get_widgets_arguments() == {"in_rasters": existing}
+
+    def test_add_skips_duplicates_and_signals_change(self, qtbot, tmp_path):
+        files = self._files(tmp_path, "a.tif", "b.tif")
+        tw = ToolWidgets("Multi", self._tool_args(), show_advanced=True)
+        qtbot.addWidget(tw)
+        widget = tw.widget_list[0]
+        changes = []
+        tw.connect_value_changed(lambda *_: changes.append(1))
+
+        widget.add_files(files)
+        widget.add_files(files[:1])
+        assert widget.value == files
+        assert changes == [1]
+
+        widget.clear()
+        assert widget.value == []
+        assert changes == [1, 1]
+
+    def test_browse_adds_selected_files(self, qtbot, tmp_path):
+        files = self._files(tmp_path, "a.tif", "b.tif")
+        tw = ToolWidgets("Multi", self._tool_args(), show_advanced=True)
+        qtbot.addWidget(tw)
+        widget = tw.widget_list[0]
+
+        with patch("PyQt5.QtWidgets.QFileDialog.getOpenFileNames", return_value=(files, "")) as dialog:
+            widget.btn_add.click()
+
+        assert "*.tif" in dialog.call_args.args[3]
+        assert widget.value == files

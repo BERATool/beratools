@@ -54,7 +54,6 @@ def warn_gdal_proj_env() -> None:
 
 def configure_gdal_proj_environment():
     """Set GDAL_DATA and PROJ_LIB for Conda environments."""
-
     prefix = Path(sys.prefix)
 
     if sys.platform.startswith("win"):
@@ -72,3 +71,25 @@ def configure_gdal_proj_environment():
 
     print(f"GDAL_DATA = {os.environ.get('GDAL_DATA')}")
     print(f"PROJ_LIB  = {os.environ.get('PROJ_LIB')}")
+
+
+def put_conda_dlls_on_path() -> None:
+    """
+    Put the conda environment's DLL folders at the front of PATH on Windows.
+
+    Activating the environment sets them; started without it (e.g. from an IDE), numpy's MKL can
+    load an older VC++ runtime from another conda install on PATH and Python stops with
+    0xC06D007F. The folders are moved to the front even when PATH has them, as an IDE may list
+    them after another conda install. Call this before numpy is imported. Processes started later
+    inherit the PATH.
+    """
+    if os.name != "nt":
+        return
+    prefix = Path(sys.prefix)
+    folders = [str((prefix / d).resolve()) for d in (".", "Library/mingw-w64/bin", "Library/usr/bin",
+                                                     "Library/bin", "Scripts")]
+    folders = [f for f in folders if os.path.isdir(f)]
+    wanted = {f.lower() for f in folders}
+    rest = [p for p in os.environ.get("PATH", "").split(os.pathsep)
+            if p and p.rstrip("\\").lower() not in wanted]
+    os.environ["PATH"] = os.pathsep.join(folders + rest)
