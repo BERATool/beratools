@@ -37,16 +37,35 @@ linear disturbances in forests.
 
 ### Mapping
 
-| Tool | Details |
-|------|---------|
-| [Check Seed Line](https://beratool.github.io/beratools/mapping/user/check_seed_line/) | Groups and splits input lines for seed line quality control. |
-| [Vertex Optimization](https://beratool.github.io/beratools/mapping/user/vertex_optimization/) | Optimizes line vertices using raster data for improved delineation. |
-| [Centerline](https://beratool.github.io/beratools/mapping/user/centerline/) | Generates centerlines from input lines and raster data. |
-| [Line Footprint (Absolute)](https://beratool.github.io/beratools/mapping/user/canopy_footprint_abs/) | Generates line footprints based on absolute canopy thresholds. |
-| [Line Footprint (Relative)](https://beratool.github.io/beratools/mapping/user/canopy_footprint_rel/) | Creates dynamic line footprints using least-cost corridor and relative thresholds. |
-| [Line Footprint (Fixed Width)](https://beratool.github.io/beratools/mapping/user/ground_footprint/) | Computes fixed-width line footprints and associated statistics. |
+These tools map forest lines (petroleum exploration corridors in forested areas) in high
+resolution from canopy height models (CHMs): LiDAR or photogrammetry derived rasters whose cell
+values are the height of the vegetation above the ground. Digitizing small, detailed boreal forest
+lines by hand is slow and prone to error, so a semi-automated method suits large areas.
+
+| Tool | `bt` subcommand | Details |
+|------|-----------------|---------|
+| [Check Seed Lines](https://beratool.github.io/beratools/mapping/user/check_seed_line/) | `check_line` | Groups and splits input lines for seed line quality control. |
+| [Vertex Optimization](https://beratool.github.io/beratools/mapping/user/vertex_optimization/) | `vertex_opt` | Optimizes line vertices using raster data for improved delineation. |
+| [Centerline](https://beratool.github.io/beratools/mapping/user/centerline/) | `centerline` | Generates centerlines from input lines and raster data. |
+| [Smooth Centerline](https://beratool.github.io/beratools/mapping/user/smooth_centerline/) | `smooth_line` | Removes sharp corners from centerlines and keeps the rest of each line unchanged. |
+| [Canopy Footprint (Absolute Threshold)](https://beratool.github.io/beratools/mapping/user/canopy_footprint_abs/) | `footprint_abs` | Generates line footprints based on absolute canopy thresholds. |
+| [Canopy Footprint (Relative Threshold)](https://beratool.github.io/beratools/mapping/user/canopy_footprint_rel/) | `footprint_rel` | Creates dynamic line footprints using least-cost corridor and relative thresholds. |
+| [Ground Footprint](https://beratool.github.io/beratools/mapping/user/ground_footprint/) | `footprint_grd` | Computes fixed-width line footprints and associated statistics. |
+| [Footprint Plots and Subplots](https://beratool.github.io/beratools/mapping/user/footprint_plots/) | `footprint_plots` | Splits line footprints into plots and subplots along their centerlines. |
 
 ### PC2Products (LiDAR)
+
+The PC2Products (Point Cloud to Products) tools turn LiDAR point clouds (`.las` / `.laz`) into
+raster products such as a DTM, DSM, CHM and hummock/hollow maps. They also check the input data,
+classify ground points, map surface water and depth to water, and compare seismic lines with the
+surrounding peatland. The CHM they make can feed the Mapping tools directly, for example in a GUI
+pipeline.
+
+![DTM, DSM, height relative to the smoothed terrain, and hummock/hollow classes produced from the sample tiles](screenshots/pc2products_outputs.png)
+
+*Rasters produced from the sample tiles in `modules/pc2products/tests/data/LiDAR/` (ground-classified
+with CSF first, cell size 0.3 m). Top: DTM and DSM, both built with TIN. Bottom: the hummock/hollow
+tool's two outputs, using `Smooth_by = median`, `Min_ws = 3` and `lawn_range = 0.1`.*
 
 These tools run R and [lidR](https://r-lidar.github.io/lidRbook/) through
 [rpy2](https://rpy2.github.io/), so they need R in the environment (see
