@@ -176,7 +176,7 @@
     },
     {
       "name": "Ground Classify Using CSF",
-      "info": "It implements an algorithm for segmentation of ground points base on a Cloth Simulation Filter. This method is a strict implementation of the CSF algorithm made by Zhang et al. (2016) that relies on the authors’ original source code written and exposed to R via the the RCSF package from the R package LidR.",
+      "info": "It implements an algorithm for segmentation of ground points base on a Cloth Simulation Filter. This method is a strict implementation of the CSF algorithm made by Zhang et al. (2016) that relies on the authors' original source code written and exposed to R via the the RCSF package from the R package LidR.",
       "batch_processing": false,
       "tool_type": "python",
       "tool_api": "rpy_gnd_csf",
