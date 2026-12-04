@@ -24,6 +24,7 @@ from pathlib import Path
 import pyogrio
 
 import beratools.core.constants as bt_const
+from beratools.core.pipeline import TOOL_PYTHON_OPTIONS
 from beratools.core.registry import get_registry, tool_script
 from beratools.gui.geometry_types import (
     format_expected_families,
@@ -450,6 +451,7 @@ class BTData(object):
 
             if tool_type == "python":
                 tool_args = [
+                    *TOOL_PYTHON_OPTIONS,
                     tool_script(tool_api).as_posix(),
                     "-i", args_string,
                     "-p", str(self.get_selected_cpu_cores()),

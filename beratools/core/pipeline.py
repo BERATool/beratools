@@ -38,6 +38,15 @@ from beratools.core.registry import get_registry, tool_script
 PIPELINE_FORMAT = 2
 PACKAGE_ROOT = Path(__file__).resolve().parents[2]
 
+# Python options a tool process starts with. Options, not PYTHONUTF8 or PYTHONUNBUFFERED: the
+# Windows installer's Python has a ._pth file, which makes it ignore the PYTHON* environment variables.
+# -u: write output at once. To a pipe (the GUI reads one) Python otherwise holds back what isn't
+#     flushed, and a tool shows nothing for minutes while it works.
+# -X utf8: the tools print symbols such as ✓; a Python outside conda (the installer's) writes to a
+#     pipe in the Windows code page (cp1252), which can't encode them, and the tool stops with
+#     UnicodeEncodeError.
+TOOL_PYTHON_OPTIONS = ["-u", "-X", "utf8"]
+
 
 @functools.lru_cache(maxsize=None)
 def _tool_params():
@@ -235,7 +244,8 @@ def run_pipeline(steps, processes=0):
         print(f"Step {i + 1}/{len(steps)}: {step['tool_api']}")
         print("-" * 50, flush=True)
         args = resolve_step_args(steps, i)
-        result = subprocess.run([sys.executable] + tool_command(step["tool_api"], args, processes), env=env)
+        command = [sys.executable, *TOOL_PYTHON_OPTIONS, *tool_command(step["tool_api"], args, processes)]
+        result = subprocess.run(command, env=env)
         if result.returncode != 0:
             raise RuntimeError(f"Step {i + 1} ({step['tool_api']}) failed with exit code {result.returncode}")
 

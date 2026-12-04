@@ -1,7 +1,7 @@
 {
   "$schema": "../../gui/assets/module.schema.json",
   "module": "raster2products",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "requires_frame": ">=0.7",
   "category": "Raster2Products",
   "description": "Tools used to work with raster data, such as a DTM, to produce other rasters, e.g. a normalized DTM.",

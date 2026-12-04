@@ -304,6 +304,31 @@ def check_las_out_folder_existence(folder):
 OPTIONAL_WORKER_PACKAGES = ['future.mirai']
 
 
+def r_install_library():
+    """
+    The R library the tools install missing R packages into.
+
+    An R inside the conda/pixi environment: that R's own library, which keeps the packages in the
+    environment. A standalone R (one from CRAN, as the Windows installer users have): the user's
+    library (R_LIBS_USER, such as %LOCALAPPDATA%/R/win-library/4.5), as R itself does, since a user
+    can't write to an R in Program Files. It is created if missing and put first in .libPaths(),
+    as R only adds it at startup when it exists.
+    """
+    initialize_r()
+    from beratools.modules.pc2products import r_interface
+
+    if r_interface.R_IN_ENV:
+        return str(r('normalizePath(file.path(R.home(), "library"), winslash = "/")')[0])
+    return str(r(
+        """local({
+            lib <- path.expand(strsplit(Sys.getenv("R_LIBS_USER"), .Platform$path.sep)[[1]][1])
+            dir.create(lib, recursive = TRUE, showWarnings = FALSE)
+            .libPaths(c(lib, .libPaths()))
+            normalizePath(lib, winslash = "/")
+        })"""
+    )[0])
+
+
 def check_r_packages_installation(packages, optional=()):
     """
     Install the R packages in packages that are missing, stopping if one can't be installed.
@@ -331,9 +356,7 @@ def check_r_packages_installation(packages, optional=()):
 
     utils.chooseCRANmirror(ind=12)  # select the 12th mirror in the list: Canada
 
-    # The environment only provides R itself, so install into that R's own library
-    # (not a user library) to keep the packages inside the conda/pixi environment.
-    r_lib = str(r('normalizePath(file.path(R.home(), "library"), winslash = "/")')[0])
+    r_lib = r_install_library()
     print(f"Installing missing R packages into {r_lib}: {', '.join(cran_names_to_install)}")
 
     need_fasterRaster = False
@@ -359,11 +382,11 @@ def check_r_packages_installation(packages, optional=()):
 
 
 def _install_optional_r_packages(packages):
-    """Install optional R packages into the environment's R library, only warning on failure."""
+    """Install optional R packages (see r_install_library), only warning on failure."""
     from rpy2.robjects import StrVector
     from rpy2.robjects.packages import importr, isinstalled
 
-    r_lib = str(r('normalizePath(file.path(R.home(), "library"), winslash = "/")')[0])
+    r_lib = r_install_library()
     print(f"Installing optional R packages into {r_lib}: {', '.join(packages)}")
     try:
         utils = importr('utils')
