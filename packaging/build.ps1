@@ -158,6 +158,22 @@ if ($pyproject -match '(?s)dependencies\s*=\s*\[(.*?)\]') {
 }
 Write-Host "Dependencies installed" -ForegroundColor Green
 
+# The PC2Products (LiDAR) tools run R through rpy2: install the "r" extra, so that users only have to
+# install R itself. Markers of other Python versions are left to pip.
+if ($pyproject -match '(?s)\[project\.optional-dependencies\].*?\nr\s*=\s*\[(.*?)\]') {
+    $rDeps = [regex]::Matches($Matches[1], '"([^"]+)"') | ForEach-Object { $_.Groups[1].Value }
+    Write-Host "Installing the r extra: $($rDeps -join ', ')"
+    & (Join-Path $buildDir "python\python.exe") -m pip install @rDeps --quiet --no-warn-script-location
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "Failed to install the r extra" -ForegroundColor Red
+        exit 1
+    }
+} else {
+    Write-Host "Failed to find the r extra in pyproject.toml" -ForegroundColor Red
+    exit 1
+}
+Write-Host "r extra installed" -ForegroundColor Green
+
 # Step 6: Ensure GDAL/PROJ data assets are present
 Write-Host "`n[6/9] Validating GDAL/PROJ data assets..." -ForegroundColor Yellow
 $sitePackages = Join-Path $buildDir "python\Lib\site-packages"
@@ -290,12 +306,34 @@ if (-not (Test-Path $geoSimplifyBinary)) {
 
 Write-Host ("Application files copied to " + $dstBeratools) -ForegroundColor Green
 
+# Users can't write to Program Files, so Python can't save the .pyc files there itself and would
+# compile every module on every start. Compile them here, after dropping the __pycache__ folders
+# copied from the source tree (other Python versions'). checked-hash: a .pyc is checked against a
+# hash of its .py, not its timestamp, which the installer rounds (about half the timestamp-based
+# .pyc files were stale once installed); a .py edited after installing is still recompiled. -f
+# rewrites the timestamp-based .pyc files pip made.
+Get-ChildItem -Path $dstBeratools -Directory -Recurse -Filter "__pycache__" |
+    ForEach-Object { Remove-Item -Path $_.FullName -Recurse -Force }
+Write-Host "Precompiling Python files..."
+& (Join-Path $buildDir "python\python.exe") -m compileall -q -f -j 0 --invalidation-mode checked-hash `
+    (Join-Path $buildDir "python\Lib\site-packages") $dstBeratools | Out-Null
+if ($LASTEXITCODE -ne 0) {
+    # Some packages ship files that are not valid Python 3 (old test data, templates); the rest
+    # still compiles, so this is only a warning
+    Write-Host "compileall reported files it could not compile; the others are compiled" -ForegroundColor Yellow
+}
+
 # Step 9: Build installer with Inno Setup
 Write-Host "`n[9/9] Building installer with Inno Setup..." -ForegroundColor Yellow
 
-$innoSetup = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+# Installed for all users, or for the current user only (as winget does by default)
+$innoSetup = @(
+    "C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
+    (Join-Path $env:LOCALAPPDATA "Programs\Inno Setup 6\ISCC.exe")
+) | Where-Object { Test-Path $_ } | Select-Object -First 1
 
-if (-not (Test-Path $innoSetup)) {
+if (-not $innoSetup) {
+    $innoSetup = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
     Write-Host "Inno Setup not found at $innoSetup" -ForegroundColor Red
     Write-Host "Please install Inno Setup 6 from: https://jrsoftware.org/isinfo.php" -ForegroundColor Yellow
     exit 1

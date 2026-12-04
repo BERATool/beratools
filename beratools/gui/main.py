@@ -35,6 +35,11 @@ from beratools.utility.env_checks import put_conda_dlls_on_path  # noqa: E402
 
 put_conda_dlls_on_path()
 
+# GDAL before Qt. The PyQt5 wheel ships its own, older msvcp140.dll (PyQt5/Qt5/bin); loaded first,
+# it is the one GDAL gets, and the GDAL wheel of the Windows installer then crashes on import
+# (access violation, 0xC0000005). Loaded first, GDAL gets the system's current runtime.
+from osgeo import gdal  # noqa: E402, F401
+
 # Import after environment variables are set
 from beratools.gui.bt_gui_main import runner  # noqa: E402
 

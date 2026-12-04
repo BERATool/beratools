@@ -1,7 +1,7 @@
 {
   "$schema": "../../gui/assets/module.schema.json",
   "module": "mapping",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "requires_frame": ">=0.7",
   "category": "Mapping",
   "description": "Tools used to map centerlines and footprint polygons of linear disturbances in forests using a Canopy Height Model (CHM) as reference.",

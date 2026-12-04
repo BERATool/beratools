@@ -181,7 +181,9 @@ def test_run_pipeline_runs_steps_in_order_and_stops_on_failure(monkeypatch, tmp_
     calls = []
 
     def fake_run(cmd, env=None):
-        calls.append((cmd[1], json.loads(cmd[3])))
+        # unbuffered and in UTF-8 mode; see pipeline.TOOL_PYTHON_OPTIONS
+        assert cmd[1:4] == ["-u", "-X", "utf8"]
+        calls.append((cmd[4], json.loads(cmd[6])))
         return subprocess.CompletedProcess(cmd, 0 if len(calls) == 1 else 1)
 
     monkeypatch.setattr(pipeline.subprocess, "run", fake_run)
