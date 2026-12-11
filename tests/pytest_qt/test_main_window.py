@@ -637,7 +637,7 @@ class TestProcessSignals:
 
         # the memory limit message holds no "%", so it doesn't move the bar either
         main_window.custom_callback(
-            "Memory limit: 11.4 GB (80 percent of the memory free now) for this tool.\r\n"
+            "Memory limit: 11.4 GB for this tool and its R workers (14.2 GB of memory is free now).\r\n"
         )
         main_window.custom_callback("R_PROGRESS:50\r\n")
         # CSF draws its own bar for each tile, ending each redraw with a carriage return

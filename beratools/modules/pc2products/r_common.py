@@ -73,12 +73,50 @@ def r_graphics_enabled():
 # The Windows Job Object that limits this process's memory; kept open for the life of the process
 _memory_job = None
 
+# Memory a tool may always use beyond what its process has already committed, if the system's
+# commit (RAM and pagefile) has room: loading R and lidR, and LiDAR data info on a small sample,
+# take 1-3 GB. With the limit at 80% of the free RAM alone, a laptop with 0.9 GB free got 0.7 GB,
+# and every LiDAR tool stopped with "memory exhausted" while loading lidR.
+MIN_MEMORY_HEADROOM = 4e9
+
+
+def memory_limit_bytes(own_commit, available_ram, available_commit, fraction=0.8,
+                       minimum=MIN_MEMORY_HEADROOM):
+    """
+    The memory limit for a tool: what its process has committed already (the Job Object counts it)
+    plus `fraction` of the free RAM, or plus `minimum` where that is more and the free commit memory
+    (RAM and pagefile) allows it; then Windows pages other programs out rather than the tool failing.
+    Returns the limit and whether it is above `fraction` of the free RAM (so the tool may page).
+    """
+    by_ram = fraction * available_ram
+    headroom = max(by_ram, min(minimum, fraction * available_commit))
+    return own_commit + headroom, headroom > by_ram
+
+
+def _available_commit():
+    """Commit memory free now (RAM and pagefile), in bytes, on Windows."""
+    import ctypes
+    from ctypes import wintypes
+
+    class MEMORYSTATUSEX(ctypes.Structure):
+        _fields_ = [("dwLength", wintypes.DWORD), ("dwMemoryLoad", wintypes.DWORD)] + [
+            (n, ctypes.c_ulonglong) for n in ("ullTotalPhys", "ullAvailPhys", "ullTotalPageFile",
+                                              "ullAvailPageFile", "ullTotalVirtual", "ullAvailVirtual",
+                                              "ullAvailExtendedVirtual")]
+
+    status = MEMORYSTATUSEX()
+    status.dwLength = ctypes.sizeof(status)
+    if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
+        return 0.0
+    return float(status.ullAvailPageFile)
+
+
 def limit_memory(fraction=0.8):
     """
-    Limit the memory of this process, and of the R workers it starts, to `fraction` of the
-    memory free now, so a tool that needs more fails with R's "cannot allocate" error instead of
-    running the computer out of memory (on one machine a by_file run left it 0.42 GB free, and the
-    run then took minutes to release its memory when stopped).
+    Limit the memory of this process, and of the R workers it starts (see memory_limit_bytes), so a
+    tool that needs more fails with R's "cannot allocate" error instead of running the computer out
+    of memory (on one machine a by_file run left it 0.42 GB free, and the run then took minutes to
+    release its memory when stopped).
 
     Windows only: the process joins a Job Object whose processes share a memory commit limit; the
     R workers, started by this process, join it too, and any left over end with it. A failure to
@@ -123,7 +161,10 @@ def limit_memory(fraction=0.8):
     ]
     kernel32.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
     kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
-    limit = fraction * psutil.virtual_memory().available
+    available_ram = psutil.virtual_memory().available
+    limit, may_page = memory_limit_bytes(
+        psutil.Process().memory_info().private, available_ram, _available_commit(), fraction
+    )
     job = None
     try:
         job = kernel32.CreateJobObjectW(None, None)
@@ -149,16 +190,19 @@ def limit_memory(fraction=0.8):
         return None
     _memory_job = job
     # "percent", not "%": the GUI reads a "%" in a tool's output as progress
-    print(f"Memory limit: {limit / 1e9:.1f} GB ({fraction * 100:.0f} percent of the memory free now) "
-          f"for this tool and its R workers.")
+    print(f"Memory limit: {limit / 1e9:.1f} GB for this tool and its R workers "
+          f"({available_ram / 1e9:.1f} GB of memory is free now).")
+    if may_page:
+        print(f"[Warning!] Only {available_ram / 1e9:.1f} GB of memory is free, so the tool may use the "
+              "pagefile and run slowly. Close other programs to give it more memory.")
 
     # Say what to do when the tool stops at the limit, before Python's traceback
     previous_hook = sys.excepthook
     def explain_memory_error(kind, value, tb):
-        if "cannot allocate" in str(value) or "bad_alloc" in str(value):
+        if any(s in str(value) for s in ("cannot allocate", "bad_alloc", "memory exhausted")):
             print(
                 f"\n[Error] The tool needed more memory than its limit of {limit / 1e9:.1f} GB and stopped. "
-                "Use tiling 'tiling' or 'auto' instead of 'by_file', close other programs, or use fewer "
+                "Close other programs, use tiling 'tiling' or 'auto' instead of 'by_file', or use fewer "
                 "processes.",
                 flush=True,
             )

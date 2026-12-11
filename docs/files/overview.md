@@ -92,3 +92,4 @@ read large rasters in tiles and process each tile in parallel.
 | Tool | `bt` subcommand | Details |
 |------|-----------------|---------|
 | [Normalized DTM from DTM Raster](https://beratool.github.io/beratools/raster2products/user/ndtm_fr_dtmraster/) | `ndtm_fr_dtmraster` | Subtracts a smoothed DTM from a DTM, so hummocks are positive and hollows negative. |
+| [CHM from DSM and DTM Rasters](https://beratool.github.io/beratools/raster2products/user/chm_fr_dsm_dtm/) | `chm_fr_dsm_dtm` | Subtracts a DTM from a DSM, resampling the DTM onto the DSM's grid, and checks that the two cover each other and share a vertical datum. |

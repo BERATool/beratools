@@ -57,7 +57,9 @@ their R packages the same way:
   - `by_file`: process each input file as one tile, which keeps the tile names. When a file is too
     large for the free memory (for example a single large file), the tool warns and splits the
     data as for `tiling` instead, so it doesn't stop at its memory limit; the outputs are then
-    named by tile corner.
+    named by tile corner. When splitting wouldn't make the data fit either (files already cut to
+    tiles, in data too dense for even the smallest tile), it keeps processing by file and
+    processes the files too large last, one at a time.
   - `tiling`: always split the data into square tiles sized for the free memory and the data's
     density. Use it for a single large file. The point counts of every file are read from its
     `.lax` spatial index, and the data is split into 500 m blocks, aligned at 0, 0. Each block is
@@ -65,7 +67,11 @@ their R packages the same way:
     so sparse areas get large tiles, which read less buffer, and dense areas small ones. The
     number of workers is the one with the least estimated time, buffers included: more workers
     have less memory each, so smaller tiles. The tool processes the tiles of each size in turn and
-    prints, for example, `Processing 162 tile(s) of 125 m...`. Without
+    prints, for example, `Processing 162 tile(s) of 125 m...`. A tile that overlaps the data by
+    1 cm or less is left out: when a file's points reach a hair past a tile edge (coordinates
+    stored with an offset that can't hold the edge exactly), those few points no longer make a
+    tile of their own, with an empty raster or a file of a few points. They are in the buffer of
+    the tile beside it, so the rasters lose nothing; a point output leaves them out. Without
     the indexes (a read-only input folder), one size is used for all the data, from the files'
     average density. [How the LiDAR tools tile a point cloud](lidar_density_tiling.md) shows
     this with diagrams.
@@ -85,9 +91,17 @@ their R packages the same way:
   A file processed by file is counted with its buffer: from the density grid when the tool reads
   it, or else taking the buffer to be as dense as the file.
 
-  60% of the free memory is shared between the workers. Each worker is allowed 1.6 GB fixed
-  (R with lidR, sf and terra loaded, and the tile beyond its points), 0.21 GB for each thread
-  after the first, and a number of bytes per point that depends on the tool, measured as the
+  A file or tile too large for even one worker doesn't hold the whole run to one worker: it is
+  processed in the last round, alone and with one thread, after a warning. With 8.7 GB free,
+  12 dense tiles of a 433-tile drone dataset (up to 1,600 points/m²) had set every tile to one
+  worker; the others now run with 2 or 3.
+
+  60% of the free memory is shared between the workers. Each worker is planned with one thread,
+  at 1.6 GB fixed (R with lidR, sf and terra loaded, and the tile beyond its points) and a number
+  of bytes per point that depends on the tool; it gets more threads, 0.21 GB each, only from
+  the memory its largest tile leaves, up to its share of the cores (see **Parallel processing**). Planned
+  with its share of the cores as threads, one worker on 20 cores counted 19 threads (5.4 GB) and
+  had no memory left for points in 8.7 GB free. The bytes per point were measured as the
   peak committed memory (which the tool's memory limit counts) on 150 m and 250 m windows of the
   same data (13.9 and 35.7 million points, every point a first return, 50% of them ground):
 
@@ -159,9 +173,11 @@ their R packages the same way:
     allow (`r_max_workers`), reduced to the most whose tiles still fit in their share of the free
     memory (see **Tiling**), never more workers than tiles, and one worker per 20 million points
     at most, as starting a worker takes seconds. The workers share the allowed count as lidR
-    threads, `floor(allowed / workers)` each, for lidR's multi-threaded steps (rasterizing,
+    threads, up to `floor(allowed / workers)` each, for lidR's multi-threaded steps (rasterizing,
     interpolating, normalizing): memory often allows fewer workers than cores, which otherwise
-    sat idle. A worker starts with `OMP_NUM_THREADS` set to its threads, as R's BLAS (Intel MKL)
+    sat idle. A worker gets only the threads that the memory its largest tile leaves allows, at
+    0.21 GB each after the first, and at least one; ground classification (CSF) uses one thread
+    whatever it gets. A worker starts with `OMP_NUM_THREADS` set to its threads, as R's BLAS (Intel MKL)
     commits about 0.2 GB per OpenMP thread when sf and terra load, one per core by default. The
     tool prints how many workers it uses, the threads of each, and how many points each can hold.
     The TIN and kriging DTM tools first halve the allowed count when the cell size is under 1

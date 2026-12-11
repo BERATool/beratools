@@ -32,7 +32,7 @@ from beratools.core.tool_base import execute_multiprocessing
 from beratools.modules.mapping.algo_line_grouping import LineGrouping
 from beratools.modules.mapping.algo_merge_lines import custom_line_merge
 from beratools.modules.mapping.algo_split_with_lines import LineSplitter
-from beratools.utility.tool_args import CallMode
+from beratools.utility.tool_args import CallMode, to_bool
 
 LOGGER_NAME="ground_footprint"
 logger = logging.getLogger(LOGGER_NAME)
@@ -280,6 +280,10 @@ def ground_footprint(
     call_mode=CallMode.CLI,
     log_level="INFO",
 ):
+    max_width = to_bool(max_width)
+    merge_group = to_bool(merge_group)
+    merge_by_original_line = to_bool(merge_by_original_line)
+    trim_output = to_bool(trim_output)
     in_file, in_layer = sp_common.decode_file_layer(in_line)
     in_fp_file, in_layer_fp = sp_common.decode_file_layer(in_footprint)
     out_file, out_layer = sp_common.decode_file_layer(out_footprint)
@@ -306,7 +310,6 @@ def ground_footprint(
     )
 
     # group by original line, as the centerline tool merges, so pieces share one footprint
-    merge_by_original_line = str(merge_by_original_line).strip().lower() in ("true", "1", "yes")
     if merge_by_original_line and "OLnFID" not in line_gdf.columns:
         print("[Warning]: OLnFID not found in input lines; lines are not merged by original line.")
         merge_by_original_line = False

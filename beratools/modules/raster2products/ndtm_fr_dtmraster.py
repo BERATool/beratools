@@ -32,7 +32,7 @@ from rasterio.windows import Window
 import beratools.modules.raster2products.algo_raster_smoothing as smoothing
 import beratools.utility.spatial_common as sp_common
 from beratools.core.tool_base import print_msg
-from beratools.utility.tool_args import CallMode, determine_cpu_core_limit
+from beratools.utility.tool_args import CallMode, determine_cpu_core_limit, to_bool
 
 DTM_SUFFIXES = (".tif", ".tiff")
 GRID_TOLERANCE = 1e-3  # of a cell: how far a file's corner may be off the mosaic's grid
@@ -59,6 +59,29 @@ def output_name(in_dtm, smooth_by, min_ws):
     path = Path(in_dtm)
     name = path.name if path.is_dir() else path.stem
     return f"ndtm_{name}_{smooth_by}_{float(min_ws):.15g}m.tif"
+
+
+def is_complete(path):
+    """
+    Whether path is a complete output of an earlier run, for skip_existing: a GeoTIFF whose last row
+    reads. The outputs are written under a .partial name and renamed once complete, so this also
+    catches a file cut short some other way (copied in part, say).
+    """
+    path = Path(path)
+    if not path.is_file():
+        return False
+    try:
+        with rasterio.Env(**NO_READDIR), rasterio.open(path) as src:
+            src.read(1, window=Window(0, src.height - 1, src.width, 1))
+        return True
+    except (rasterio.errors.RasterioError, OSError):
+        return False
+
+
+def print_kept(kept, kind):
+    """Print how many outputs of an earlier run skip_existing keeps, naming the first few."""
+    shown = ", ".join(Path(p).name for p in kept[:3]) + (", ..." if len(kept) > 3 else "")
+    print(f"Skipping {len(kept)} {kind}(s) complete from an earlier run ({shown}).", flush=True)
 
 
 # Files of a DTM folder that aren't read as DTM tiles: this tool's outputs, partly written files,
@@ -470,6 +493,7 @@ def ndtm_fr_dtmraster(
     Min_ws=3.0,
     merge_output=False,
     tile_size=2000,
+    skip_existing=False,
     processes=0,
     call_mode=CallMode.CLI,
     log_level="INFO",
@@ -489,20 +513,24 @@ def ndtm_fr_dtmraster(
         tile_size: cells per side of the square tiles the DTM is processed in; each tile is read
             with a buffer of the window's radius, so the tiles give the same values as the whole
             DTM at once
+        skip_existing: keep the outputs a run that stopped left complete (see is_complete) and
+            make only the others; run with the same DTM, as the names record Smooth_by and Min_ws
+            but not a change to the DTM files
         processes: threads that smooth each tile (0: all CPU cores but one)
 
     Returns:
-        The list of the paths of the outputs written, ndtm_<DTM name>_<Smooth_by>_<Min_ws>m.tif in
+        The list of the paths of the outputs, ndtm_<DTM name>_<Smooth_by>_<Min_ws>m.tif in
         out_folder: one per DTM file, on its grid, and with merge_output first one for the folder
-        (named after it). Each tile is smoothed once and written into every output it overlaps.
+        (named after it), those kept by skip_existing included. Each tile is smoothed once and
+        written into every output it overlaps.
     """
     if Smooth_by not in smoothing.SMOOTH_BY:
         raise ValueError(f"Smooth_by must be 'mean' or 'median', got {Smooth_by!r}")
     Min_ws = float(Min_ws)
     if not Min_ws > 0:
         raise ValueError(f"Min_ws must be a window size in metres above 0, got {Min_ws}")
-    if isinstance(merge_output, str):
-        merge_output = merge_output.strip().lower() == "true"
+    merge_output = to_bool(merge_output)
+    skip_existing = to_bool(skip_existing)
     tile_size = max(1, int(tile_size))
     files = dtm_files(in_dtm)
     is_folder = Path(in_dtm).is_dir()
@@ -580,20 +608,40 @@ def ndtm_fr_dtmraster(
         print(f"Removing a partly written file of a run that stopped: {left.name}", flush=True)
         left.unlink()
 
-    total = sum(-(-rect[2] // tile_size) * -(-rect[3] // tile_size)
-                for rect, _ in (grids or targets))
-    done = [0]
+    all_outputs = [out_file for _, out_file in targets]
+    kept = set()
+    if skip_existing:
+        print("Checking which outputs of an earlier run are complete...", flush=True)
+        kept = {out_file for out_file in all_outputs if is_complete(out_file)}
+        if kept:
+            print_kept([f for f in all_outputs if f in kept], "normalized DTM")
+        merged_left = merge_output and is_folder and targets[0][1] not in kept
+        targets = [t for t in targets if t[1] not in kept]
+        # the merged output takes the tiling of the mosaic's extent, and the per-file outputs left
+        # come from that same tiling; without it, each output left is tiled on its own
+        grids = [(mosaic.extent, list(range(len(targets))))] if merged_left else None
 
-    def progress():
-        done[0] += 1
-        print_msg("Normalized DTM tiles", done[0], total)
+    ok_targets = []
+    if targets:
+        total = sum(-(-rect[2] // tile_size) * -(-rect[3] // tile_size)
+                    for rect, _ in (grids or targets))
+        done = [0]
 
-    try:
-        ok_targets = _write_outputs(mosaic, targets, kernel, Smooth_by, tile_size, threads, progress, grids)
-    finally:
+        def progress():
+            done[0] += 1
+            print_msg("Normalized DTM tiles", done[0], total)
+
+        try:
+            ok_targets = _write_outputs(mosaic, targets, kernel, Smooth_by, tile_size, threads, progress,
+                                        grids)
+        finally:
+            mosaic.close()
+    else:
         mosaic.close()
-    written = [out_file.as_posix() for (_, out_file), ok in zip(targets, ok_targets) if ok]
-    if len(targets) > 1:
+        print("All the outputs are complete from an earlier run; nothing to do.", flush=True)
+    made = {out_file for (_, out_file), ok in zip(targets, ok_targets) if ok}
+    written = [f.as_posix() for f in all_outputs if f in kept or f in made]
+    if len(all_outputs) > 1:
         for (_, out_file), ok in zip(targets, ok_targets):
             if not ok:
                 print(f"Warning! {out_file.name} isn't written: its DTM file has no values.", flush=True)

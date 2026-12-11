@@ -40,6 +40,7 @@ The tool:
 | `Min_ws` | float | Yes | Diameter of the circular window in metres. The default is `3`. |
 | `merge_output` | bool | No | For a folder: `true` writes one normalized DTM over all the files, named after the folder, as well as the one per file; `false` (the default) writes only the one per file, on its grid. The values are the same either way. |
 | `tile_size` | int | No | Cells per side of the tiles the DTM is read in. The default is `2000`; smaller tiles use less memory. |
+| `skip_existing` | bool | No | Set to `true` to resume a run that stopped: the outputs already in `out_folder` that are complete are kept, and only the others are made. The default is `false`. Each output is written as `<name>.partial.tif` and renamed when complete, so an output the run was writing when it stopped is made again. When the merged output is complete, the per-file outputs left are made on their own; when it isn't, it is made again with them. Use it only with the same DTM: the names record `Smooth_by` and `Min_ws`, but not a change to the DTM files. |
 
 | Output | Contents |
 |--------|----------|
@@ -69,7 +70,8 @@ ndtm_fr_dtmraster(in_dtm="dtm", out_folder="ndtm", Smooth_by="median", Min_ws=3.
 ndtm_fr_dtmraster(in_dtm="dtm", out_folder="ndtm", Smooth_by="median", Min_ws=3.0, merge_output=True)
 ```
 
-The function returns the list of the outputs written, the merged one first.
+The function returns the list of the outputs written, the merged one first, with those that
+`skip_existing` kept.
 
 ## Command line
 

@@ -84,8 +84,9 @@ than its largest tile). These figures are for Real_Lidar, where every tile fits:
 | 32 GB | 14.6 | 9.1 | **6.6** | doesn't fit |
 
 Billions of points each worker reads, buffers included; the chosen plan is in bold. Each worker has
-60% of the free memory divided by the number of workers, minus 1.6 GB for the R session (and
-0.21 GB per thread after the first), at the bytes per point measured for each tool: 260 for ground
+60% of the free memory divided by the number of workers, minus 1.6 GB for the R session with one
+thread (a worker gets more threads, 0.21 GB each, only from the memory its largest tile leaves),
+at the bytes per point measured for each tool: 260 for ground
 classification here, up to 850 for the pit-free CHM/DSM (see
 [Tiling](tool_behaviour.md#how-all-the-tools-behave)), so the tools that need more per point get
 smaller tiles. More memory therefore buys larger tiles first, then more workers.

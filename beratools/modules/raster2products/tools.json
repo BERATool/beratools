@@ -1,7 +1,7 @@
 {
   "$schema": "../../gui/assets/module.schema.json",
   "module": "raster2products",
-  "version": "0.7.1",
+  "version": "0.7.2",
   "requires_frame": ">=0.7",
   "category": "Raster2Products",
   "description": "Tools used to work with raster data, such as a DTM, to produce other rasters, e.g. a normalized DTM.",
@@ -90,6 +90,96 @@
           "type": "number",
           "subtype": "int",
           "default": 2000,
+          "output": false,
+          "optional": true
+        },
+        {
+          "variable": "skip_existing",
+          "label": "Skip tiles with outputs",
+          "description": "Set to true to resume a run that stopped: the outputs already written completely are kept, and only the others are made. Use it only with the same DTM: the output names record Smooth_by and Min_ws, but not a change to the DTM files.",
+          "type": "list",
+          "subtype": "bool",
+          "data": [
+            true,
+            false
+          ],
+          "default": false,
+          "output": false,
+          "optional": true
+        }
+      ]
+    },
+    {
+      "name": "CHM from DSM and DTM Rasters",
+      "info": "Canopy height model from a DSM and a DTM raster: the DSM minus the DTM, with heights under 0 set to 0. Takes one DSM and one DTM, or folders of them; the DTM is resampled onto each DSM file's grid, so the two needn't share a grid, cell size or CRS. Checks that the DTM covers the DSM and that the two share a vertical datum. No R needed.",
+      "batch_processing": false,
+      "tool_type": "python",
+      "tool_api": "chm_fr_dsm_dtm",
+      "cli_name": "chm_fr_dsm_dtm",
+      "entry": "beratools.modules.raster2products.chm_fr_dsm_dtm:chm_fr_dsm_dtm",
+      "icon": "",
+      "tech_link": "user/chm_fr_dsm_dtm/",
+      "parameters": [
+        {
+          "variable": "in_dsm",
+          "accepts": "dsm",
+          "label": "DSM raster or folder",
+          "description": "Digital surface model, e.g. Merged_TIN_DSM.tif from Generate CHM and DSM from LiDAR Data, or a folder of DSM GeoTIFFs; each DSM file gives one CHM on its grid. In a folder that also holds *_CHM.tif files, only the *_DSM.tif files are read.",
+          "type": "file",
+          "subtype": "raster",
+          "allow_directory": true,
+          "default": "",
+          "output": false,
+          "optional": false
+        },
+        {
+          "variable": "in_dtm",
+          "accepts": "dtm",
+          "label": "DTM raster or folder",
+          "description": "Digital terrain model, e.g. Merged_TIN_DTM.tif from Generate DTM from LiDAR Data or a GDAL .vrt, or a folder of DTM GeoTIFFs on one grid (same CRS and cell size), read as one mosaic. It is resampled onto the DSM's grid: bilinear, or the average where its cells are smaller than the DSM's.",
+          "type": "file",
+          "subtype": "raster",
+          "allow_directory": true,
+          "default": "",
+          "output": false,
+          "optional": false
+        },
+        {
+          "variable": "out_folder",
+          "produces": {
+            "chm": [
+              "chm_*.tif"
+            ]
+          },
+          "label": "Output folder",
+          "description": "Folder for chm_<DSM file name>.tif, one per DSM file the DTM lies under.",
+          "type": "directory",
+          "subtype": "file",
+          "default": "",
+          "output": true,
+          "optional": false
+        },
+        {
+          "variable": "tile_size",
+          "label": "Tile size (cells)",
+          "description": "Each DSM file is processed in square windows of up to this many cells per side. Smaller windows use less memory.",
+          "type": "number",
+          "subtype": "int",
+          "default": 2000,
+          "output": false,
+          "optional": true
+        },
+        {
+          "variable": "skip_existing",
+          "label": "Skip tiles with outputs",
+          "description": "Set to true to resume a run that stopped: the CHMs already written completely are kept, and only the others are made. Use it only with the same inputs, as the output names record only the DSM file's name.",
+          "type": "list",
+          "subtype": "bool",
+          "data": [
+            true,
+            false
+          ],
+          "default": false,
           "output": false,
           "optional": true
         }
