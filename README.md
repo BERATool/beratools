@@ -151,15 +151,17 @@ after the others with fewer workers.
   before a long run, as the tools plan for the memory free when they start.
 - **CPU**: the `processes` allowed (all cores by default) are shared between the workers, so
   when memory allows fewer workers than cores, each worker gets the spare cores as lidR threads
-  (about 0.2 GB more each). A worker is started only for every 20 million points of input, so
-  small jobs use one worker.
+  (about 0.2 GB more each), as far as the memory its tiles leave allows. A worker is started
+  only for every 20 million points of input, so small jobs use one worker.
 - **Disk**: a hard disk works; an SSD helps when several workers read LAZ files at once. Each
   input file gets a `.lax` spatial index next to it (built once, see
   [Build LiDAR Spatial Index](https://beratool.github.io/beratools/pc2products/user/lidar_index/)), so the
   input folder must be writable for the fastest reading.
 - **Memory limit**: each tool and its workers are limited to 80% of the free memory, so a tile
-  that needs more stops the tool with an error (`std::bad_alloc` or "cannot allocate") instead of
-  running the computer out of memory.
+  that needs more stops the tool with an error (`std::bad_alloc`, "cannot allocate" or "memory
+  exhausted") instead of running the computer out of memory. With little memory free, the limit is
+  at least 4 GB where the pagefile allows it: the tool then warns that it may run slowly, and
+  closing other programs speeds it up.
 - **Resuming**: a run stops at the first tile that fails, or when you cancel it. Free memory, then
   run the tool again with `skip_existing` set to `true` and the same parameters: the tiles whose
   outputs are complete are skipped (each output is written as `<name>.partial.<ext>` and renamed

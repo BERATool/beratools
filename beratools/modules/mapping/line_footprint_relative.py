@@ -36,6 +36,7 @@ from pathlib import Path
 from beratools.modules.mapping.canopy_threshold_relative import main_canopy_threshold_relative
 from beratools.modules.mapping.line_footprint_functions import main_line_footprint_relative
 from beratools.utility.spatial_common import decode_file_layer
+from beratools.utility.tool_args import to_bool
 
 
 def line_footprint_relative(
@@ -137,7 +138,7 @@ def line_footprint_relative(
         full_step=bool(True),
         canopy_thresh_percentage=int(float(canopy_thresh_percentage)),
         processes=int(float(processes)),
-        merge_by_original_line=str(merge_by_original_line).strip().lower() in ("true", "1", "yes"),
+        merge_by_original_line=to_bool(merge_by_original_line),
     )
 
 if __name__ == "__main__":

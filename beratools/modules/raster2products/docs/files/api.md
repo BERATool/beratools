@@ -4,6 +4,8 @@
 
 ::: beratools.modules.raster2products.ndtm_fr_dtmraster
 
+::: beratools.modules.raster2products.chm_fr_dsm_dtm
+
 ## Algorithms
 
 ::: beratools.modules.raster2products.algo_raster_smoothing

@@ -1,7 +1,9 @@
 # Normalize LiDAR Data
 
 Height-normalizes the point cloud with `lidR::normalize_height`: the terrain is interpolated from the
-ground points (class 2) and subtracted from every point, so Z becomes height above ground. Noise
+ground points (class 2) and subtracted from every point, so Z becomes height above ground. Each
+point's elevation is kept in a `Zref` attribute (4 bytes per point), which also tells the other tools
+that the file is normalized without reading its points. Noise
 (class 7) is dropped when the tiles are read. The data must be ground-classified, so run
 [Ground Classify Using CSF](gnd_csf.md) first if it isn't.
 

@@ -122,47 +122,33 @@ las_info <- function(in_las_folder)
     )
     cat(sprintf("R_PROGRESS:%d\n",round(0.50 * 100)))
     flush.console()
-    # Normalization check
-    las <- readLAS(list.files(in_las_folder,pattern="\\.la(s|z)$",full.names=TRUE)[1])
-
-    ground <- filter_poi(
-        las,
-        Classification == 2
-    )
-
-    if (!is.empty(ground))
-    {
-        mean_ground_z <- mean(abs(ground$Z), na.rm = TRUE)
-
-        print(
-            paste0(
-                "Normalized: ",
-                ifelse(mean_ground_z < 1, "YES", "NO")
-            )
-        )
-
-        print(
-            paste0(
-                "Ground Z Range: ",
-                round(min(ground$Z), 2),
-                " to ",
-                round(max(ground$Z), 2)
-            )
-        )
+    # Normalization check: the one the tools make (see normalization_check), so the two agree
+    check <- normalization_check(in_las_folder)
+    counts <- table(factor(check$by, levels = c("Zref", "header", "ground points", "no ground points")))
+    how <- paste0(length(check$files), " files: ", counts[["Zref"]], " by their Zref attribute, ",
+                  counts[["header"]], " by their header Min Z, ", counts[["ground points"]],
+                  " by their ground points, ", counts[["no ground points"]], " without ground points")
+    print(paste0("Normalized: ", switch(check$status,
+        yes = paste0("YES (", how, ")"),
+        no = paste0("NO (", how, ")"),
+        unknown = "Unknown (no class 2 ground points found)",
+        mixed = paste0("MIXED - ", mixed_normalization_message(check),
+                       ". The tools stop on a mixed folder."))))
+    if (length(check$ground_z) > 0) {
+        print(paste0("Ground Z Range (sample): ", round(min(check$ground_z), 2), " to ",
+                     round(max(check$ground_z), 2)))
     }
-    else
-    {
-        print(
-            "Normalized: Unknown (no class 2 ground points found)"
-        )
+    if (check$hag) {
+        print("Note: a file has a HeightAboveGround attribute; the tools use Z, not that attribute.")
     }
 
+    # Z range of all points of all files, from the file headers
     print(
         paste0(
             "Z Range: ",
-            round(min(las$Z), 2),
+            round(min(ctg@data$Min.Z), 2),
             " to ",
-            round(max(las$Z), 2)
+            round(max(ctg@data$Max.Z), 2)
         )
     )
     cat(sprintf("R_PROGRESS:%d\n",round(1.0 * 100)))
@@ -350,7 +336,7 @@ lidar_tile <- function(in_las_folder, out_folder, buffer, tile_size, laz, max_wo
     # committed more: 3 of 6 threads 8.4 GB, over their share of 11 GB free).
     left <- sum(sapply(ctg@chunk_options$runs, `[[`, "n"))
     workers <- max(1, min(max_workers, left))
-    while (workers > 1 && workers * worker_fixed_bytes(workers, workers) > 0.6 * free_mem) workers <- workers - 1
+    while (workers > 1 && workers * worker_fixed_bytes() > 0.6 * free_mem) workers <- workers - 1
     start_workers(workers, max_workers, threads = 1)
     if (left > 0) print(paste0("Cutting ", left, " tile(s) with ", workers, " worker(s)..."))
     opt_progress(ctg) <- TRUE
@@ -531,23 +517,70 @@ chm_dsm_by_pitfree <- function(in_las_folder, out_folder, cell_size, is_normaliz
 }
 
 #########################################################################################
-# Whether the LiDAR data is normalized: the ground points (class 2) of its first file have a mean
-# |Z| under 1 m. It read the whole first file, every point of it (tens of seconds for a file of
-# 20 million points); now only the ground points of a 100 m square at the file's centre, read
-# through its .lax spatial index, or, with fewer than 100 there, every 100th ground point of the
-# file.
-detect_normalized <- function(in_las_folder)
-{  library(lidR)
+# Normalized LiDAR files: heights above the ground in Z. Each file is checked, as a folder can mix
+# normalized and raw files, by the first of these that settles it:
+#  1. its header lists a Zref attribute: normalized. The Normalize tool keeps the elevations there
+#     (lidR's add_lasattribute), so its outputs say so without a point being read;
+#  2. its lowest point (header Min Z) is above NOT_NORMALIZED_MIN_Z m: not normalized, as a
+#     normalized file has points at the ground, about 0 m. Most raw data is settled here;
+#  3. its ground points (class 2) have a mean |Z| under 1 m: normalized. Only the ground points of
+#     a 100 m square at the file's centre are read, through its .lax index where it has one, or
+#     with fewer than 100 there, every 100th ground point of the file.
+# A file without ground points (a tile of a few points past a tile edge, say) is not counted.
+NOT_NORMALIZED_MIN_Z <- 100
 
-    f <- list.files(in_las_folder, pattern = "\\.la(s|z)$", full.names = TRUE)[1]
+las_file_normalization <- function(f) {
     h <- rlas::read.lasheader(f)
+    extra <- names(h[["Variable Length Records"]][["Extra_Bytes"]][["Extra Bytes Description"]])
+    hag <- any(tolower(gsub("[ _]", "", extra)) %in% c("heightaboveground", "hag"))
+    if ("Zref" %in% extra) return(list(normalized = TRUE, by = "Zref", ground_z = numeric(0), hag = hag))
+    if (h[["Min Z"]] > NOT_NORMALIZED_MIN_Z) {
+        return(list(normalized = FALSE, by = "header", ground_z = numeric(0), hag = hag))
+    }
     cx <- (h[["Min X"]] + h[["Max X"]]) / 2
     cy <- (h[["Min Y"]] + h[["Max Y"]]) / 2
     read_ground <- function(filter) suppressWarnings(readLAS(f, select = "xyzc", filter = paste("-keep_class 2", filter)))
     ground <- read_ground(sprintf("-inside %.3f %.3f %.3f %.3f", cx - 50, cy - 50, cx + 50, cy + 50))
     if (npoints(ground) < 100) ground <- read_ground("-keep_every_nth 100")
-    if (is.empty(ground)) return(FALSE)
-    mean(abs(ground$Z), na.rm = TRUE) < 1
+    if (is.empty(ground)) return(list(normalized = NA, by = "no ground points", ground_z = numeric(0), hag = hag))
+    list(normalized = mean(abs(ground$Z), na.rm = TRUE) < 1, by = "ground points", ground_z = ground$Z, hag = hag)
+}
+
+# The check of every file of a folder (see las_file_normalization): list(status = "yes", "no",
+# "mixed" or "unknown" (no file has ground points), files, normalized (per file, NA for unknown),
+# by (how each file was settled), ground_z (the ground points read), hag (a file has a
+# HeightAboveGround attribute)). LiDAR data info prints it; the tools use detect_normalized.
+normalization_check <- function(in_las_folder)
+{  library(lidR)
+
+    files <- list.files(in_las_folder, pattern = "\\.la(s|z)$", full.names = TRUE)
+    checks <- lapply(files, las_file_normalization)
+    normalized <- vapply(checks, function(x) x$normalized, logical(1))
+    known <- normalized[!is.na(normalized)]
+    status <- if (length(known) == 0) "unknown" else if (all(known)) "yes" else if (!any(known)) "no" else "mixed"
+    list(status = status, files = files, normalized = normalized,
+         by = vapply(checks, function(x) x$by, character(1)),
+         ground_z = unlist(lapply(checks, function(x) x$ground_z)),
+         hag = any(vapply(checks, function(x) x$hag, logical(1))))
+}
+
+# The files of a mixed folder, for a message: those that are not normalized, the first 10 named
+mixed_normalization_message <- function(check) {
+    raw <- basename(check$files[which(!check$normalized)])
+    paste0(length(raw), " of ", sum(!is.na(check$normalized)), " files with ground points are not normalized: ",
+           paste(head(raw, 10), collapse = ", "), if (length(raw) > 10) ", ..." else "")
+}
+
+# Whether the LiDAR data is normalized (see normalization_check). Data without ground points is
+# taken as not normalized; a folder that mixes normalized and raw files stops the tool, as its
+# rasters would mix heights and elevations.
+detect_normalized <- function(in_las_folder) {
+    check <- normalization_check(in_las_folder)
+    if (check$status == "mixed") {
+        stop("The LiDAR folder mixes normalized and not normalized files: ", mixed_normalization_message(check),
+             ". Put them in separate folders, or normalize them all first.", call. = FALSE)
+    }
+    check$status == "yes"
 }
 #############################################################
 # Merge rasters of one grid into out_file: gdalbuildvrt lists them in a VRT, which takes seconds,
@@ -932,6 +965,25 @@ point_count_grid <- function(files, cell) {
 TILE_SIZES <- c(500, 250, 125, 100)
 TILE_BLOCK <- 500
 
+# A tile is left out where it overlaps every file's extent by EDGE_TOLERANCE m or less: a file
+# whose points reach a hair past a tile edge (as coordinates stored with an offset that can't hold
+# the edge exactly, 0.04 mm past it in one file) made a tile of those few points alone. Its points
+# were all on the edge, so its raster outputs were empty slivers two cells wide, its point outputs
+# files of a few points, and a normalized folder whose first file was one was taken as not
+# normalized. Those points are in the buffer of the tile beside it, so a raster loses nothing; a
+# point output (ground classification, normalization) leaves them out.
+EDGE_TOLERANCE <- 0.01
+
+# Which rectangles xmin, ymin, xmax, ymax overlap no file's extent by more than EDGE_TOLERANCE in
+# both x and y. extents: the catalog's Min.X, Max.X, Min.Y and Max.Y, one row per file.
+edge_only <- function(xmin, ymin, xmax, ymax, extents) {
+    vapply(seq_along(xmin), function(i) {
+        ox <- pmin(xmax[i], extents$Max.X) - pmax(xmin[i], extents$Min.X)
+        oy <- pmin(ymax[i], extents$Max.Y) - pmax(ymin[i], extents$Min.Y)
+        !any(ox > EDGE_TOLERANCE & oy > EDGE_TOLERANCE)
+    }, logical(1))
+}
+
 # The tiles of `size` m (aligned at 0, 0) over point_count_grid()'s grid g, as a data frame of
 # their corner x and y, their block's corner bx and by, the points they read with their buffer
 # (pts) and the points in the tile itself (own). Points are taken as spread evenly within a grid
@@ -948,6 +1000,8 @@ tile_points <- function(g, size, buffer) {
     count <- function(margin) grid_rect_points(g, t$x - margin, t$y - margin, t$x + size + margin, t$y + size + margin)
     t$pts <- count(buffer)
     t$own <- count(0)
+    extents <- attr(g, "extents")
+    if (!is.null(extents)) t$own[edge_only(t$x, t$y, t$x + size, t$y + size, extents)] <- 0
     t$bx <- floor(t$x / TILE_BLOCK) * TILE_BLOCK
     t$by <- floor(t$y / TILE_BLOCK) * TILE_BLOCK
     t
@@ -1068,21 +1122,33 @@ WORKER_THREAD_BYTES <- 0.21e9
 # much data to pay off: 7 small test tiles ran in ~100 s with 1 worker and ~180 s with 5
 MIN_POINTS_PER_WORKER <- 20e6
 
-# The fixed memory of one of `workers` workers sharing `cores` processes, with the threads it gets
-# (see worker_threads)
-worker_fixed_bytes <- function(workers, cores = workers) {
-    WORKER_FIXED_BYTES + WORKER_THREAD_BYTES * (worker_threads(workers, cores) - 1)
+# The fixed memory of a worker with `threads` lidR threads
+worker_fixed_bytes <- function(threads = 1) {
+    WORKER_FIXED_BYTES + WORKER_THREAD_BYTES * (threads - 1)
 }
 
 # Points one worker can hold when `workers` share the free memory (0 or less if none), at
-# bytes_per_point for the tool's algorithm, with the threads of `cores` processes shared out
-points_per_worker <- function(free_mem, workers, bytes_per_point = BYTES_PER_POINT, cores = workers) {
-    (0.6 * free_mem / workers - worker_fixed_bytes(workers, cores)) / bytes_per_point
+# bytes_per_point for the tool's algorithm. A worker is counted with one thread: the tiles are
+# planned to fit first, and a worker gets more threads only from the memory its tiles leave (see
+# worker_threads_for). Counted with its share of the cores as threads, one worker on 20 cores
+# had 19 threads (3.8 GB more): with 8.7 GB free nothing fit, so a ground classification ran on one core
+# with every tile "too large", though CSF uses one thread.
+points_per_worker <- function(free_mem, workers, bytes_per_point = BYTES_PER_POINT) {
+    (0.6 * free_mem / workers - worker_fixed_bytes()) / bytes_per_point
 }
 
 # points_per_worker() for 1 to max_workers workers
-worker_budgets <- function(free_mem, max_workers, bytes_per_point = BYTES_PER_POINT, cores = max_workers) {
-    vapply(seq_len(max(1, max_workers)), function(w) points_per_worker(free_mem, w, bytes_per_point, cores), numeric(1))
+worker_budgets <- function(free_mem, max_workers, bytes_per_point = BYTES_PER_POINT) {
+    vapply(seq_len(max(1, max_workers)), function(w) points_per_worker(free_mem, w, bytes_per_point), numeric(1))
+}
+
+# The lidR threads each of `workers` workers gets: its share of the cores (see worker_threads),
+# but no more than the memory its share of the free memory leaves after its fixed memory and its
+# largest tile of pts points (buffer included) allows, at least one: a tile too large for the
+# share gives one thread.
+worker_threads_for <- function(workers, max_workers, free_mem, pts, bytes_per_point = BYTES_PER_POINT) {
+    spare <- 0.6 * free_mem / max(1, workers) - worker_fixed_bytes() - pts * bytes_per_point
+    min(worker_threads(workers, max_workers), 1L + as.integer(floor(max(0, spare) / WORKER_THREAD_BYTES)))
 }
 
 # The most workers whose share of the free memory holds a chunk (a file or tile) of each of pts
@@ -1146,6 +1212,15 @@ bytes_per_point_dsm_tin <- function(ctg, cell_size) {
     DSM_TIN_BYTES_PER_POINT + DSM_TIN_BYTES_PER_CELL / max(density * cell_size^2, 1e-6)
 }
 
+# The points of the largest chunk (file or tile, buffer included) of pts that the run's `workers`
+# process, from each chunk's need (see workers_for); the chunks that need fewer are processed
+# later in rounds of their own (see catalog_run), those too large for one worker in the last.
+largest_chunk <- function(pts, need, workers) {
+    first <- pmax(need, 1) >= workers
+    if (!any(first)) return(Inf)
+    max(pts[first])
+}
+
 # Workers and tiles for a catalog. tiling is as in apply_tiling: "auto" processes by file when
 # every file fits in a worker's share of the free memory and there are at least as many files as
 # workers. Otherwise the point counts of the files are read from their spatial indexes (see
@@ -1157,7 +1232,8 @@ bytes_per_point_dsm_tin <- function(ctg, cell_size) {
 # sizes of an earlier run, as a resumed run needs, and done the "x y" corners of its tiles with
 # complete outputs (see plan_blocks). bytes_per_point is the memory the tool's algorithm needs per
 # point (see BYTES_PER_POINT). Returns list(workers, chunk_size, fits, budget, blocks, budgets,
-# need or tiles): chunk_size is 0 to process by file, or else the largest tile size; blocks is
+# largest, need or tiles): largest is the points of the largest chunk the workers process (see
+# largest_chunk); chunk_size is 0 to process by file, or else the largest tile size; blocks is
 # NULL for one size; fits is FALSE when a file or tile may not fit even one worker; budgets are
 # worker_budgets(); need is the workers each file fits, by file, and tiles each tile's (with
 # blocks).
@@ -1166,40 +1242,33 @@ plan_tiling <- function(ctg, tiling, max_workers, free_mem, buffer, cell = 50, s
     d <- ctg@data
     pts <- d$Number.of.point.records
     if (!is.null(size) || !is.null(blocks)) tiling <- "tiling"
-    # the processes allowed, shared out as threads between the workers (see worker_threads)
-    cores <- max_workers
-    budget_for <- function(workers) points_per_worker(free_mem, workers, bytes_per_point, cores)
+    budget_for <- function(workers) points_per_worker(free_mem, workers, bytes_per_point)
     # Only worker counts that leave each worker memory for points, and enough points to be worth
     # starting
     max_workers <- max(1, min(max_workers, floor(sum(pts) / MIN_POINTS_PER_WORKER)))
     while (max_workers > 1 && budget_for(max_workers) <= 0) max_workers <- max_workers - 1
-    budgets <- worker_budgets(free_mem, max_workers, bytes_per_point, cores)
+    budgets <- worker_budgets(free_mem, max_workers, bytes_per_point)
     done_plan <- function(p) {
         p$budgets <- budgets
         p
     }
     # By file, each file in the round of the workers it fits (see worker_level), the run's workers
     # those with the least estimated time (see rounds_cost), the most of them when several tie.
-    # file_pts are the points each file's tile reads, its buffer included when known.
+    # file_pts are the points each file's tile reads, its buffer included when known. A file too
+    # large for even one worker (need 0, fits FALSE) is processed in the last round, alone, so it
+    # doesn't hold the other files to one worker.
     by_file <- function(file_pts) {
         need <- workers_for(file_pts, budgets)
-        fits <- all(need > 0)
-        workers <- 1
-        cost <- Inf
-        if (fits) {
-            best <- best_workers(file_pts, need, max_workers)
-            workers <- best$workers
-            cost <- best$cost
-        }
-        done_plan(list(workers = workers, chunk_size = 0, fits = fits, budget = budgets[workers], blocks = NULL,
-                       need = need, pts = file_pts, cost = cost))
+        best <- best_workers(file_pts, pmax(need, 1), max_workers)
+        done_plan(list(workers = best$workers, chunk_size = 0, fits = all(need > 0), budget = budgets[best$workers],
+                       blocks = NULL, need = need, pts = file_pts, cost = best$cost,
+                       largest = largest_chunk(file_pts, need, best$workers)))
     }
 
     # Without the density grid, a file's buffer is taken to be as dense as the file
     w <- pmax(d$Max.X - d$Min.X, 1)
     h <- pmax(d$Max.Y - d$Min.Y, 1)
     buffered <- pts * (w + 2 * buffer) * (h + 2 * buffer) / (w * h)
-    if (tiling == "by_file") return(by_file(buffered))
     if (tiling == "auto" && max(buffered) <= budgets[max_workers] && nrow(d) >= max_workers) return(by_file(buffered))
 
     print(paste0("Reading the point density of ", nrow(d), " file(s) from their spatial index..."))
@@ -1208,19 +1277,25 @@ plan_tiling <- function(ctg, tiling, max_workers, free_mem, buffer, cell = 50, s
                      "); sizing the tiles by each file's average density instead."))
         NULL
     })
+    # The files with their buffers, from the density grid; a file's points can be outside the
+    # grid's cells only by rounding. Taken as dense as the file, a 100 m tile's 20 m buffer
+    # nearly doubled its points, so dense tiles that fit were planned as too large.
+    file_pts <- if (is.null(g)) buffered else
+        pmax(pts, grid_rect_points(g, d$Min.X - buffer, d$Min.Y - buffer, d$Max.X + buffer, d$Max.Y + buffer))
+    if (tiling == "by_file") return(by_file(file_pts))
+    # the files' extents, to leave out tiles that only touch the data's edge (see edge_only)
+    if (!is.null(g)) attr(g, "extents") <- as.data.frame(d)[, c("Min.X", "Max.X", "Min.Y", "Max.Y")]
     if (is.null(g) || !is.null(size)) {
-        p <- plan_one_size(d, g, max_workers, free_mem, buffer, size, cell, bytes_per_point, cores)
+        p <- plan_one_size(d, g, max_workers, free_mem, buffer, size, cell, bytes_per_point)
         # Files that fit the workers the tiles would have are processed whole, keeping their names
         if (tiling == "auto" && max(buffered) <= budget_for(p$workers) && nrow(d) >= p$workers) return(by_file(buffered))
         return(done_plan(p))
     }
-    p <- plan_blocks(g, max_workers, free_mem, buffer, blocks, bytes_per_point, done, cores)
+    p <- plan_blocks(g, max_workers, free_mem, buffer, blocks, bytes_per_point, done)
     if (tiling == "auto") {
-        # The files with their buffers, from the density grid; a file's points can be outside the
-        # grid's cells only by rounding
-        file_pts <- pmax(pts, grid_rect_points(g, d$Min.X - buffer, d$Min.Y - buffer, d$Max.X + buffer, d$Max.Y + buffer))
         f <- by_file(file_pts)
-        if (f$fits && f$cost <= BY_FILE_COST_RATIO * p$cost) return(f)
+        # by file only when its files fit, or when tiling doesn't make the data fit either
+        if ((f$fits || !p$fits) && f$cost <= BY_FILE_COST_RATIO * p$cost) return(f)
     }
     done_plan(p)
 }
@@ -1235,7 +1310,7 @@ plan_tiling <- function(ctg, tiling, max_workers, free_mem, buffer, cell = 50, s
 # blocks of an earlier run, their sizes are kept. Tiles whose corner ("x y") is in done have
 # complete outputs and are skipped, so they count neither in the fit nor in the workers' share.
 plan_blocks <- function(g, max_workers, free_mem, buffer, blocks = NULL, bytes_per_point = BYTES_PER_POINT,
-                        done = NULL, cores = max_workers) {
+                        done = NULL) {
     key <- function(t) paste(t$bx, t$by)
     tiles <- lapply(TILE_SIZES, function(size) {
         t <- tile_points(g, size, buffer)
@@ -1261,7 +1336,7 @@ plan_blocks <- function(g, max_workers, free_mem, buffer, blocks = NULL, bytes_p
     area <- nrow(tiles[[length(TILE_SIZES)]]) * min(TILE_SIZES)^2
     fixed <- NULL
     if (!is.null(blocks)) fixed <- match(blocks$size[match(k, paste(blocks$bx, blocks$by))], TILE_SIZES)
-    budgets <- worker_budgets(free_mem, max_workers, bytes_per_point, cores)
+    budgets <- worker_budgets(free_mem, max_workers, bytes_per_point)
     block_of <- lapply(tiles, function(t) match(key(t), k))
 
     plan_for <- function(workers) {
@@ -1277,23 +1352,24 @@ plan_blocks <- function(g, max_workers, free_mem, buffer, blocks = NULL, bytes_p
             if (nrow(x)) x$size <- TILE_SIZES[s] else x$size <- numeric(0)
             x
         }))
+        # a tile too large for even one worker (need 0) is processed in the last round, alone
         need <- workers_for(t$pts, budgets)
-        fits <- all(need > 0)
-        list(workers = workers, fits = fits, budget = budget, chosen = chosen, n = nrow(t),
-             cost = if (fits && nrow(t)) rounds_cost(t$pts, need, workers) else Inf,
+        list(workers = workers, fits = all(need > 0), budget = budget, chosen = chosen, n = nrow(t),
+             cost = if (nrow(t)) rounds_cost(t$pts, pmax(need, 1), workers) else Inf,
              tiles = data.frame(x = t$x, y = t$y, size = t$size, need = need, pts = t$pts))
     }
     plans <- lapply(seq_len(max_workers), plan_for)
-    valid <- Filter(function(p) p$fits && p$n >= p$workers, plans)
+    valid <- Filter(function(p) p$n >= p$workers, plans)
     p <- if (length(valid)) valid[[which.min(sapply(valid, `[[`, "cost"))]] else plans[[1]]
-    if (p$fits && p$n) {
+    if (p$n) {
         # no more workers than the tiles fit
-        p$workers <- max(worker_level(p$tiles$need, p$workers))
+        p$workers <- max(worker_level(pmax(p$tiles$need, 1), p$workers))
         p$budget <- budgets[p$workers]
     }
     sizes <- TILE_SIZES[p$chosen]
     list(workers = p$workers, chunk_size = max(sizes), fits = p$fits, budget = p$budget, cost = p$cost,
-         tiles = p$tiles, blocks = data.frame(bx = data_blocks$bx, by = data_blocks$by, size = sizes))
+         tiles = p$tiles, blocks = data.frame(bx = data_blocks$bx, by = data_blocks$by, size = sizes),
+         largest = largest_chunk(p$tiles$pts, p$tiles$need, p$workers))
 }
 
 # One tile size for all the data (see plan_tiling), when the files' spatial indexes can't be read
@@ -1303,7 +1379,7 @@ plan_blocks <- function(g, max_workers, free_mem, buffer, blocks = NULL, bytes_p
 # down to 3 buffers wide on data too dense for that. Density is read from the grid g of point
 # counts, or else is each file's average.
 plan_one_size <- function(d, g, max_workers, free_mem, buffer, size = NULL, cell = 50,
-                          bytes_per_point = BYTES_PER_POINT, cores = max_workers) {
+                          bytes_per_point = BYTES_PER_POINT) {
     pts <- d$Number.of.point.records
     area <- (d$Max.X - d$Min.X) * (d$Max.Y - d$Min.Y)
     density <- max(pts / area)
@@ -1325,7 +1401,7 @@ plan_one_size <- function(d, g, max_workers, free_mem, buffer, size = NULL, cell
     }
     # The plan for `workers`, or NULL if their tiles don't fit (always a plan for 1 worker)
     plan_for <- function(workers) {
-        budget <- points_per_worker(free_mem, workers, bytes_per_point, cores)
+        budget <- points_per_worker(free_mem, workers, bytes_per_point)
         s <- size
         if (is.null(s)) {
             chunk_area <- min(max(budget, 0) / density, sum(area) / workers)
@@ -1335,7 +1411,8 @@ plan_one_size <- function(d, g, max_workers, free_mem, buffer, size = NULL, cell
         }
         fits <- densest(s) <= budget
         if (!fits && workers > 1) return(NULL)
-        list(workers = workers, chunk_size = s, fits = fits, budget = budget, blocks = NULL)
+        list(workers = workers, chunk_size = s, fits = fits, budget = budget, blocks = NULL,
+             largest = densest(s))
     }
 
     # Fewer workers when their tiles don't fit, and no more workers than tiles, as each worker
@@ -1408,8 +1485,8 @@ start_workers <- function(workers, max_workers, threads = worker_threads(workers
 #             the free memory, warns and tiles the data as "tiling" does instead
 #   "tiling"  always split into tiles sized for the free memory and the data's density
 # The most workers, up to max_workers, whose tiles fit in the free memory are started with
-# future::plan(multisession), sharing the cores as lidR threads (see set_worker_threads); the
-# caller resets the plan. out_template
+# future::plan(multisession), sharing the cores as lidR threads as far as the memory their tiles
+# leave allows (see worker_threads_for); the caller resets the plan. out_template
 # is the output path with {*} for the input file name; when the data is tiled, {*} becomes the
 # tile's lower-left corner. buffer (m) defaults to the catalog's. Tile sizes that vary with the
 # density are kept in ctg@chunk_options$blocks and saved in tile_plan_file(); select_tiles then
@@ -1468,15 +1545,18 @@ apply_tiling <- function(ctg, tiling, max_workers, free_mem, out_template, buffe
     p <- plan_tiling(ctg, tiling, max(1, max_workers), free_mem, buffer, size = size, blocks = blocks,
                      bytes_per_point = bytes_per_point, done = done)
     if (tiling == "by_file" && !p$fits && is.null(size) && is.null(blocks)) {
-        # A file too large for a worker would stop the tool at its memory limit, so tile the data
-        pts <- ctg@data$Number.of.point.records
-        print(paste0("Warning! ", sum(pts > p$budget), " file(s) are too large to process whole in the free memory ",
-                     "(the largest, ", basename(ctg@data$filename[which.max(pts)]), ", needs about ",
-                     round((max(pts) * bytes_per_point + WORKER_FIXED_BYTES) / 1e9, 1),
-                     " GB), so the data is tiled instead of processed by file."))
-        p <- plan_tiling(ctg, "tiling", max(1, max_workers), free_mem, buffer, bytes_per_point = bytes_per_point)
+        # A file too large for a worker could stop the tool at its memory limit, so the data is
+        # tiled when that makes every tile fit (a single large file); when it doesn't (files
+        # already cut to tiles, in data too dense for even the smallest), the files are kept,
+        # with those too large processed last, alone
+        tiled <- plan_tiling(ctg, "tiling", max(1, max_workers), free_mem, buffer, bytes_per_point = bytes_per_point)
+        if (tiled$fits) {
+            print(paste0(too_large_files(ctg, p, bytes_per_point), "so the data is tiled instead of processed by file."))
+            p <- tiled
+        }
     }
-    threads <- start_workers(p$workers, max_workers)
+    threads <- start_workers(p$workers, max_workers,
+                             threads = worker_threads_for(p$workers, max_workers, free_mem, p$largest, bytes_per_point))
     print(paste0("Using ", p$workers, " of up to ", max_workers, " worker(s), with ", threads,
                  " thread(s) each: ", round(free_mem / 1e9, 1), " GB free memory allows about ",
                  round(max(p$budget, 0) / 1e6, 1), " million points per worker."))
@@ -1484,6 +1564,10 @@ apply_tiling <- function(ctg, tiling, max_workers, free_mem, out_template, buffe
     ctg@chunk_options$workers <- p$workers
     ctg@chunk_options$max_workers <- max_workers
     ctg@chunk_options$budgets <- p$budgets
+    # for the threads of later rounds' workers (see catalog_run)
+    ctg@chunk_options$threads <- threads
+    ctg@chunk_options$free_mem <- free_mem
+    ctg@chunk_options$bytes_per_point <- bytes_per_point
     # A plan left by an earlier run would mislead a later resume
     if (is.null(p$blocks) && is.null(blocks) && file.exists(plan_file)) file.remove(plan_file)
     if (p$chunk_size == 0) {
@@ -1493,17 +1577,21 @@ apply_tiling <- function(ctg, tiling, max_workers, free_mem, out_template, buffe
         # output took the name of the file before it. Such a file can't give a raster anyway.
         d <- ctg@data
         flat <- d$Max.X <= d$Min.X | d$Max.Y <= d$Min.Y
-        if (p$fits) ctg@chunk_options$need <- data.frame(need = p$need, pts = p$pts)
+        if (!p$fits && fit_warning) {
+            print(paste0(too_large_files(ctg, p, bytes_per_point), "and tiling the data wouldn't make them fit, so ",
+                         "they are processed last, one at a time; close other programs if R runs out of memory."))
+        }
+        ctg@chunk_options$need <- data.frame(need = p$need, pts = p$pts)
         if (any(flat)) {
             print(paste0("Note: ", sum(flat), " file(s) are left out as their points cover no area (on a line or ",
                          "at one place): ", paste(basename(d$filename[flat]), collapse = ", "), "."))
             ctg <- ctg[!flat, ]
-            if (p$fits) ctg@chunk_options$need <- data.frame(need = p$need[!flat], pts = p$pts[!flat])
+            ctg@chunk_options$need <- data.frame(need = p$need[!flat], pts = p$pts[!flat])
         }
         opt_output_files(ctg) <- out_template
         return(ctg)
     }
-    if (p$fits) ctg@chunk_options$tile_need <- p$tiles
+    if (!is.null(p$tiles)) ctg@chunk_options$tile_need <- p$tiles
     if (is.null(p$blocks)) {
         print(paste0("Tiling the LiDAR data into ", p$chunk_size, " m chunks for ", p$workers, " worker(s)..."))
     } else {
@@ -1525,6 +1613,14 @@ apply_tiling <- function(ctg, tiling, max_workers, free_mem, out_template, buffe
     # A chunk can span several files, so outputs are named by their lower-left corner
     opt_output_files(ctg) <- sub("{*}", "{XLEFT}_{YBOTTOM}", out_template, fixed = TRUE)
     ctg
+}
+
+# The start of the warning about the files of a by-file plan p (see plan_tiling) too large for
+# one worker
+too_large_files <- function(ctg, p, bytes_per_point) {
+    paste0("Warning! ", sum(p$need == 0), " file(s) are too large to process whole in the free memory (the largest, ",
+           basename(ctg@data$filename[which.max(p$pts)]), ", needs about ",
+           round((max(p$pts) * bytes_per_point + WORKER_FIXED_BYTES) / 1e9, 1), " GB with its buffer), ")
 }
 
 # The corners (x, y) of the outputs of an earlier run named by tile corner (see apply_tiling), as
@@ -1668,6 +1764,12 @@ select_tiles <- function(ctg, skip_existing, outputs, res = NULL) {
                       floor(chunk@center$y / TILE_BLOCK) * TILE_BLOCK) %in% own
             }, logical(1))
         }
+        # and not those that only touch the data's edge (see edge_only); by file, a tile is a file
+        if (size > 0 && length(chunks) > 0) {
+            bb <- t(vapply(chunks, function(chunk) as.numeric(chunk@bbox), numeric(4)))
+            mine <- mine & !edge_only(bb[, 1], bb[, 2], bb[, 3], bb[, 4],
+                                      as.data.frame(sized@data)[, c("Min.X", "Max.X", "Min.Y", "Max.Y")])
+        }
         done <- rep(FALSE, length(chunks))
         if (isTRUE(skip_existing)) {
             done[mine] <- vapply(chunks[mine], function(chunk) {
@@ -1721,7 +1823,8 @@ select_tiles <- function(ctg, skip_existing, outputs, res = NULL) {
         for (w in unique(starts)) {
             round <- s$left & level %in% levels[starts == w]
             runs[[length(runs) + 1]] <- list(size = s$size, drop = which(!round), n = sum(round),
-                                             workers = if (w > 0) w)
+                                             workers = if (w > 0) w,
+                                             pts = if (is.null(s$fit)) Inf else max(s$fit$pts[round]))
         }
     }
     ctg@chunk_options$runs <- runs
@@ -1768,6 +1871,7 @@ catalog_run <- function(ctg, FUN) {
     done <- 0
     result <- NULL
     started <- ctg@chunk_options$workers
+    threads <- ctg@chunk_options$threads
     rounds <- sum(vapply(runs, function(run) run$n > 0, logical(1)))
     for (run in runs) {
         if (run$n == 0) next
@@ -1782,11 +1886,14 @@ catalog_run <- function(ctg, FUN) {
         workers <- ""
         if (!is.null(run$workers)) {
             if (!identical(as.numeric(run$workers), as.numeric(started))) {
-                start_workers(run$workers, ctg@chunk_options$max_workers)
+                # threads from the memory this round's largest tile leaves (see worker_threads_for)
+                o <- ctg@chunk_options
+                threads <- if (is.null(o$free_mem)) 1 else
+                    worker_threads_for(run$workers, o$max_workers, o$free_mem, run$pts, o$bytes_per_point)
+                start_workers(run$workers, o$max_workers, threads = threads)
                 started <- run$workers
             }
-            workers <- paste0(" with ", run$workers, " worker(s), ",
-                              worker_threads(run$workers, ctg@chunk_options$max_workers), " thread(s) each")
+            workers <- paste0(" with ", run$workers, " worker(s), ", threads, " thread(s) each")
         }
         if (rounds > 1) {
             print(paste0("Processing ", run$n, if (run$size > 0) paste0(" tile(s) of ", run$size, " m") else " file(s)",
@@ -1859,7 +1966,9 @@ normalize_tiles <- function(ctg, algorithm) {
             NULL
         }
         if (sum(ground) < 3 || !spans_area(las$X[ground], las$Y[ground])) return(left_out("they don't span an area"))
-        las <- tryCatch(normalize_height(las, algorithm), error = function(e) {
+        # add_lasattribute keeps the elevations in a Zref attribute, written to the file, which
+        # marks it as normalized (see las_file_normalization)
+        las <- tryCatch(normalize_height(las, algorithm, add_lasattribute = TRUE), error = function(e) {
             msg <- conditionMessage(e)
             if (!grepl("triangulate|No ground points|Interpolation failed|NAs everywhere", msg)) stop(e)
             left_out(trimws(msg))

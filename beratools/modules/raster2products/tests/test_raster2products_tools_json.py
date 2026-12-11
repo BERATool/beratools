@@ -7,6 +7,7 @@ MODULE = "raster2products"
 # The bt subcommands of this module's tools; they must not change
 CLI_NAMES = {
     "ndtm_fr_dtmraster": "ndtm_fr_dtmraster",
+    "chm_fr_dsm_dtm": "chm_fr_dsm_dtm",
 }
 
 

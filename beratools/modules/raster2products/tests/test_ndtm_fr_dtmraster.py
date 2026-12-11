@@ -524,3 +524,79 @@ def test_a_write_error_stops_the_run_and_leaves_no_partial_files(tmp_path, monke
     with pytest.raises(OSError, match="the disk is full"):
         ndtm_fr_dtmraster(in_dtm=str(tmp_path / "tiles"), out_folder=str(tmp_path / "out"), tile_size=50)
     assert not list((tmp_path / "out").glob("*.partial.tif"))
+
+
+def _stamps(folder):
+    """{file name: modification time} of the outputs in folder."""
+    return {p.name: p.stat().st_mtime_ns for p in Path(folder).glob("ndtm_*.tif")}
+
+
+def test_skip_existing_keeps_complete_outputs_and_makes_the_rest(tmp_path, capsys):
+    dtm = _write_dtm(tmp_path / "dtm.tif")
+    _split_dtm(dtm, tmp_path / "tiles", 2)
+    out = tmp_path / "out"
+    first = ndtm_fr_dtmraster(in_dtm=str(tmp_path / "tiles"), out_folder=str(out), tile_size=50)
+    expected = {Path(p).name: _read(p)[0] for p in first}
+    # a run that stopped: one output missing, one cut short some other way (not a .partial file)
+    (out / "ndtm_dtm_00_mean_3m.tif").unlink()
+    (out / "ndtm_dtm_01_mean_3m.tif").write_bytes(b"II*\x00 cut short")
+    before = _stamps(out)
+    capsys.readouterr()
+
+    again = ndtm_fr_dtmraster(in_dtm=str(tmp_path / "tiles"), out_folder=str(out), tile_size=50,
+                              skip_existing="true")
+
+    assert again == first
+    text = capsys.readouterr().out
+    assert "Checking which outputs of an earlier run are complete..." in text
+    assert "Skipping 2 normalized DTM(s) complete from an earlier run" in text
+    after = _stamps(out)
+    for name in ("ndtm_dtm_10_mean_3m.tif", "ndtm_dtm_11_mean_3m.tif"):
+        assert after[name] == before[name]  # kept, not written again
+    assert after["ndtm_dtm_01_mean_3m.tif"] != before["ndtm_dtm_01_mean_3m.tif"]
+    for name, values in expected.items():
+        np.testing.assert_array_equal(_read(out / name)[0], values)
+
+
+def test_skip_existing_with_the_merged_output(tmp_path, capsys):
+    dtm = _write_dtm(tmp_path / "dtm.tif")
+    _split_dtm(dtm, tmp_path / "tiles", 2)
+    out = tmp_path / "out"
+    run = dict(in_dtm=str(tmp_path / "tiles"), out_folder=str(out), tile_size=50, merge_output=True)
+    first = ndtm_fr_dtmraster(**run)
+    expected = {Path(p).name: _read(p)[0] for p in first}
+
+    # the merged output complete: only the missing per-file output is made, tiled on its own
+    (out / "ndtm_dtm_11_mean_3m.tif").unlink()
+    capsys.readouterr()
+    assert ndtm_fr_dtmraster(**run, skip_existing=True) == first
+    n = (-(-(SIZE // 2) // 50)) ** 2
+    assert f"Normalized DTM tiles {n} of {n}\"" in capsys.readouterr().out
+
+    # the merged output missing: it is made again, with the per-file output missing, in one tiling
+    (out / "ndtm_tiles_mean_3m.tif").unlink()
+    (out / "ndtm_dtm_00_mean_3m.tif").unlink()
+    before = _stamps(out)
+    capsys.readouterr()
+    assert ndtm_fr_dtmraster(**run, skip_existing=True) == first
+    n = (-(-SIZE // 50)) ** 2
+    assert f"Normalized DTM tiles {n} of {n}\"" in capsys.readouterr().out
+    after = _stamps(out)
+    assert after["ndtm_dtm_01_mean_3m.tif"] == before["ndtm_dtm_01_mean_3m.tif"]
+    for name, values in expected.items():
+        np.testing.assert_array_equal(_read(out / name)[0], values)
+
+    # all complete: nothing is smoothed
+    capsys.readouterr()
+    assert ndtm_fr_dtmraster(**run, skip_existing=True) == first
+    text = capsys.readouterr().out
+    assert "nothing to do" in text and "Normalized DTM tiles" not in text
+
+
+def test_without_skip_existing_the_outputs_are_written_again(tmp_path):
+    dtm = _write_dtm(tmp_path / "dtm.tif")
+    out = tmp_path / "out"
+    ndtm_fr_dtmraster(in_dtm=str(dtm), out_folder=str(out))
+    before = _stamps(out)
+    ndtm_fr_dtmraster(in_dtm=str(dtm), out_folder=str(out))
+    assert _stamps(out)["ndtm_dtm_mean_3m.tif"] != before["ndtm_dtm_mean_3m.tif"]

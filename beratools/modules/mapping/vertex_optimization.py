@@ -17,7 +17,7 @@ import logging
 
 import beratools.modules.mapping.algo_vertex_optimization as bt_vo
 import beratools.utility.spatial_common as sp_common
-from beratools.utility.tool_args import CallMode
+from beratools.utility.tool_args import CallMode, to_bool
 
 LOGGER_NAME="vertex_optimization"
 logger = logging.getLogger(LOGGER_NAME)
@@ -33,8 +33,7 @@ def vertex_optimization(
     call_mode=CallMode.CLI,
     log_level="INFO",
 ):
-    if isinstance(optimize_internal_vertices, str):
-        optimize_internal_vertices = optimize_internal_vertices.lower() in ["true", "1", "yes"]
+    optimize_internal_vertices = to_bool(optimize_internal_vertices)
 
     in_file, in_layer = sp_common.decode_file_layer(in_line)
     if not sp_common.compare_crs(sp_common.vector_crs(in_file,in_layer), sp_common.raster_crs(in_raster)):
