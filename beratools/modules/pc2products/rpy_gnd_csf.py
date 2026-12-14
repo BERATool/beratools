@@ -2,7 +2,7 @@ import os
 import time
 
 from beratools.modules.pc2products.r_interface import configure_r_environment
-from beratools.utility.tool_args import compose_tool_kwargs
+from beratools.utility.tool_args import compose_tool_kwargs, to_bool
 
 configure_r_environment()
 import beratools.modules.pc2products.r_common as r_common  # noqa: E402
@@ -54,10 +54,10 @@ def rpy_gnd_csf(in_las_folder,
     else:
         print("The LiDAR data will being classified......")
     classify_gnd_csf_algorith = r_common.robjects.globalenv['classify_gnd_csf']
-    classify_gnd_csf_algorith(in_las_folder, out_folder, bool(slope), float(class_threshold),
+    classify_gnd_csf_algorith(in_las_folder, out_folder, to_bool(slope), float(class_threshold),
                               float(cloth_resolution),int(rigidness),
                               max_workers,bool(rest),
-                              r_common.free_memory(), tiling, bool(skip_existing))
+                              r_common.free_memory(), tiling, to_bool(skip_existing))
 
 if __name__ == '__main__':
 
