@@ -2,7 +2,7 @@ import os
 import time
 
 from beratools.modules.pc2products.r_interface import configure_r_environment
-from beratools.utility.tool_args import compose_tool_kwargs
+from beratools.utility.tool_args import compose_tool_kwargs, to_bool
 
 configure_r_environment()
 import beratools.modules.pc2products.r_common as r_common  # noqa: E402
@@ -34,7 +34,7 @@ def rpy_lidar_index(in_las_folder,
     r_common.r['source'](Beratools_R_script)
 
     lidar_index_algorithm = r_common.robjects.globalenv['lidar_index']
-    lidar_index_algorithm(in_las_folder, r_common.r_max_workers(processes), bool(overwrite))
+    lidar_index_algorithm(in_las_folder, r_common.r_max_workers(processes), to_bool(overwrite))
 
 
 if __name__ == '__main__':

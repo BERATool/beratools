@@ -2,7 +2,7 @@ import os
 import time
 
 from beratools.modules.pc2products.r_interface import configure_r_environment
-from beratools.utility.tool_args import compose_tool_kwargs
+from beratools.utility.tool_args import compose_tool_kwargs, to_bool
 
 configure_r_environment()
 import beratools.modules.pc2products.r_common as r_common  # noqa: E402
@@ -85,7 +85,7 @@ def rpy_hh2raster(in_las_folder,
             r_common.r_max_workers(processes),
             r_common.free_memory(),
             tiling,
-            bool(skip_existing),
+            to_bool(skip_existing),
         )
     else:
         print("[Warning!] The LiDAR data is not classified, please run ground classification first.")

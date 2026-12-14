@@ -2,7 +2,7 @@ import os
 import time
 
 from beratools.modules.pc2products.r_interface import configure_r_environment
-from beratools.utility.tool_args import compose_tool_kwargs
+from beratools.utility.tool_args import compose_tool_kwargs, to_bool
 
 configure_r_environment()
 import beratools.modules.pc2products.r_common as r_common  # noqa: E402
@@ -71,7 +71,7 @@ def rpy_chm_dsm_by(in_las_folder,
     # Invoking the R function
     r_chm_dsm_by_algorithm(in_las_folder, out_folder, cell_size, is_normalized,
                            r_common.r_max_workers(processes),
-                           r_common.free_memory(), tiling, bool(skip_existing))
+                           r_common.free_memory(), tiling, to_bool(skip_existing))
 
 
 if __name__ == '__main__':

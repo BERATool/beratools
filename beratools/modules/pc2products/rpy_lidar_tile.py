@@ -2,7 +2,7 @@ import os
 import time
 
 from beratools.modules.pc2products.r_interface import configure_r_environment
-from beratools.utility.tool_args import compose_tool_kwargs
+from beratools.utility.tool_args import compose_tool_kwargs, to_bool
 
 configure_r_environment()
 import beratools.modules.pc2products.r_common as r_common  # noqa: E402
@@ -44,8 +44,8 @@ def rpy_lidar_tile(in_las_folder,
     r_common.r['source'](Beratools_R_script)
 
     lidar_tile_algorithm = r_common.robjects.globalenv['lidar_tile']
-    lidar_tile_algorithm(in_las_folder, out_folder, float(buffer), float(tile_size), bool(laz),
-                         r_common.r_max_workers(processes), r_common.free_memory(), bool(skip_existing))
+    lidar_tile_algorithm(in_las_folder, out_folder, float(buffer), float(tile_size), to_bool(laz),
+                         r_common.r_max_workers(processes), r_common.free_memory(), to_bool(skip_existing))
 
 
 if __name__ == '__main__':

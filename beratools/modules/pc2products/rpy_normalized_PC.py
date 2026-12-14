@@ -2,7 +2,7 @@ import os
 import time
 
 from beratools.modules.pc2products.r_interface import configure_r_environment
-from beratools.utility.tool_args import compose_tool_kwargs
+from beratools.utility.tool_args import compose_tool_kwargs, to_bool
 
 configure_r_environment()
 import beratools.modules.pc2products.r_common as r_common  # noqa: E402
@@ -51,7 +51,7 @@ def rpy_normalized_PC(in_las_folder,
         r_normalized_PC = r_common.robjects.globalenv['normalized_lidar_kriging']
     # Invoking the R function
     r_normalized_PC(in_las_folder, out_folder,  max_workers, r_common.free_memory(), tiling,
-                    bool(skip_existing))
+                    to_bool(skip_existing))
 
 if __name__ == '__main__':
 
