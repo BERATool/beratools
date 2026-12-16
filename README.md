@@ -2,6 +2,8 @@
 
 BERA Tools is successor of [Forest Line Mapper](https://github.com/appliedgrg/flm). It is a toolset for enhanced delineation and attribution of linear disturbances in forests.
 
+> **Repository moved:** BERA Tools was previously developed at [github.com/appliedgrg/beratools](https://github.com/appliedgrg/beratools) and has moved to the [BERATool](https://github.com/BERATool) GitHub organization. Its earlier history, up to release 0.5.4, is preserved in [BERATool/beratools-archive](https://github.com/BERATool/beratools-archive). Documentation has moved from appliedgrg.github.io/beratools to [beratool.github.io/beratools](https://beratool.github.io/beratools/).
+
 <div align="center">
 
 [![Python Integration Tests](https://img.shields.io/github/actions/workflow/status/BERATool/beratools/python-integration-tests.yml?branch=main)](https://github.com/BERATool/beratools/actions/workflows/python-integration-tests.yml)
