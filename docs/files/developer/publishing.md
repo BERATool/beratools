@@ -165,14 +165,14 @@ Both policies use the default artifact configuration below. Only these artifact 
     <parameter name="version" required="true" />
   </parameters>
   <zip-file>
-    <pe-file path="beratools-installer-${version}.exe">
+    <pe-file path="beratools-installer-${version}.exe" product-name="BERA Tools" product-version="${version}">
       <authenticode-sign />
     </pe-file>
   </zip-file>
 </artifact-configuration>
 ```
 
-Inno Setup pads text fields in the PE version resource. Do not add `product-name`, `product-version`, or `file-version` restrictions without confirming a supported configuration with SignPath and completing a manual signing test.
+The SignPath Foundation terms require the product name and version to be set and enforced, so the configuration restricts both: the product name to the project's name, and the product version to the `version` parameter of the signing request. Inno Setup writes the strings of the installer's version resource padded with spaces ("BERA Tools" and 50 spaces), which these restrictions reject, so the workflow's **Trim the installer's version strings** step replaces the padding with NULs, in place, before the installer is submitted, and fails the build if the product name or version then differs. It is a workflow step, so it also applies to older tags. Run a manual signing test after changing the installer's version metadata or these restrictions.
 
 The GitHub workflow reads `SIGNPATH_API_TOKEN` and `SIGNPATH_ORGANIZATION_ID` from repository Actions secrets. Never expose secret values, organization identifiers, user email addresses, or signing-request URLs in documentation or source control.
 
