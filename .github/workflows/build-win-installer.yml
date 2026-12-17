@@ -106,6 +106,91 @@ jobs:
         shell: pwsh
         working-directory: ${{ github.workspace }}
 
+      - name: Trim the installer's version strings
+        shell: pwsh
+        env:
+          INSTALLER_VERSION: ${{ steps.build-installer.outputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installer = (Resolve-Path "packaging/dist/beratools-installer-$env:INSTALLER_VERSION.exe").Path
+          $expected = [ordered]@{ ProductName = 'BERA Tools'; ProductVersion = $env:INSTALLER_VERSION }
+          # Inno Setup writes the version strings into its setup stub in place, padded with spaces to a fixed
+          # length ("BERA Tools" + 50 spaces), and SignPath compares its metadata restrictions with the padded
+          # text. In the stub's resource section, the padding becomes NULs and each string's value length
+          # its text's. Nothing moves: the file keeps its size, and the setup data appended to it stays where
+          # Inno Setup looks for it.
+          $unicode = [Text.Encoding]::Unicode
+          $latin1 = [Text.Encoding]::GetEncoding(28591)
+          function Get-Align4([int]$offset, [int]$base) { $offset + (4 - (($offset - $base) % 4)) % 4 }
+          # The offset of a version block's value or first child: after its 6-byte header and its key
+          function Get-BlockBody([byte[]]$bytes, [int]$start) {
+              $end = $start + 6
+              while ($bytes[$end] -ne 0 -or $bytes[$end + 1] -ne 0) { $end += 2 }
+              Get-Align4 ($end + 2) $start
+          }
+          $stream = [IO.File]::Open($installer, 'Open', 'ReadWrite')
+          try {
+              $reader = New-Object IO.BinaryReader($stream)
+              $stream.Position = 0x3C
+              $pe = $reader.ReadInt32()
+              $stream.Position = $pe + 6
+              $sections = $reader.ReadUInt16()
+              $stream.Position = $pe + 20
+              $optionalHeader = $reader.ReadUInt16()
+              $rsrc = $null
+              for ($s = 0; $s -lt $sections; $s++) {
+                  $stream.Position = $pe + 24 + $optionalHeader + 40 * $s
+                  $name = [Text.Encoding]::ASCII.GetString($reader.ReadBytes(8)).TrimEnd([char]0)
+                  $stream.Position += 8
+                  $size = $reader.ReadInt32()
+                  $offset = $reader.ReadInt32()
+                  if ($name -eq '.rsrc') { $rsrc = @{ Offset = $offset; Size = $size } }
+              }
+              if (-not $rsrc) { throw 'The installer has no .rsrc section.' }
+              $stream.Position = $rsrc.Offset
+              $bytes = $reader.ReadBytes($rsrc.Size)
+              # One byte per character, so a UTF-16 key can be found with a string search
+              $text = $latin1.GetString($bytes)
+              $key = $latin1.GetString($unicode.GetBytes("StringFileInfo$([char]0)"))
+              $at = $text.IndexOf($key, [StringComparison]::Ordinal)
+              if ($at -lt 0 -or $text.IndexOf($key, $at + 1, [StringComparison]::Ordinal) -ge 0) {
+                  throw 'Expected one StringFileInfo in the installer.'
+              }
+              $info = $at - 6
+              $infoEnd = $info + [BitConverter]::ToUInt16($bytes, $info)
+              $table = Get-BlockBody $bytes $info
+              while ($table -lt $infoEnd) {
+                  $tableEnd = $table + [BitConverter]::ToUInt16($bytes, $table)
+                  $string = Get-BlockBody $bytes $table
+                  while ($string -lt $tableEnd) {
+                      $length = [BitConverter]::ToUInt16($bytes, $string)
+                      $valueLength = [BitConverter]::ToUInt16($bytes, $string + 2)
+                      $value = Get-BlockBody $bytes $string
+                      $name = $unicode.GetString($bytes, $string + 6, $value - $string - 6).TrimEnd([char]0)
+                      if ($valueLength -gt 0) {
+                          $trimmed = $unicode.GetString($bytes, $value, 2 * $valueLength).TrimEnd([char]0).TrimEnd(' ')
+                          for ($k = $value + 2 * $trimmed.Length; $k -lt $value + 2 * $valueLength; $k++) { $bytes[$k] = 0 }
+                          [BitConverter]::GetBytes([uint16]($trimmed.Length + 1)).CopyTo($bytes, $string + 2)
+                          Write-Host "$name = '$trimmed' (stored as $valueLength characters)"
+                      }
+                      if ($length -eq 0) { throw 'Malformed version resource.' }
+                      $string = Get-Align4 ($string + $length) $info
+                  }
+                  $table = Get-Align4 $tableEnd $info
+              }
+              $stream.Position = $rsrc.Offset
+              $stream.Write($bytes, 0, $bytes.Length)
+          } finally {
+              $stream.Dispose()
+          }
+
+          $version = [Diagnostics.FileVersionInfo]::GetVersionInfo($installer)
+          foreach ($field in $expected.Keys) {
+              if ($version.$field -ne $expected[$field]) {
+                  throw "$field is '$($version.$field)', expected '$($expected[$field])'."
+              }
+          }
+
       - name: Label unsigned installer
         if: inputs.skip_signing
         shell: pwsh
