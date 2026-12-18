@@ -11,7 +11,7 @@ Welcome to **BERA Tools**! This guide will give you advanced installation option
 
 ### Windows Installer
 
-Download the standalone Windows installer from the [latest BERA Tools release](https://github.com/BERATool/beratools/releases/latest). Signing is currently off by default; maintainers can enable it per run according to the project [Code signing policy](https://github.com/BERATool/beratools/blob/main/CODE_SIGNING_POLICY.md).
+Download the standalone Windows installer from the [latest BERA Tools release](https://github.com/BERATool/beratools/releases/latest). Installers from 0.7.3 on are signed by SignPath Foundation according to the project [Code signing policy](https://github.com/BERATool/beratools/blob/main/CODE_SIGNING_POLICY.md).
 
 Only installers attached to an official GitHub Release are intended for users. Artifacts from manual signing tests use a self-signed test certificate and must not be distributed.
 

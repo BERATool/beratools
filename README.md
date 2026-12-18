@@ -24,7 +24,7 @@ Here are the ways to install BERA Tools:
 
 ### Windows Installer
 
-Windows installer is provided with releases. Check the [latest release](https://github.com/BERATool/beratools/releases/latest). Signing is currently off by default; unsigned assets are named `beratools-installer-x.y.z-unsigned.exe` and identified as unsigned in the release notes. Windows may display an unknown-publisher or SmartScreen warning. Maintainers can enable SignPath per run according to the BERA Tools [Code signing policy](CODE_SIGNING_POLICY.md).
+Windows installer is provided with releases. Check the [latest release](https://github.com/BERATool/beratools/releases/latest). Installers from 0.7.3 on are signed by SignPath Foundation according to the BERA Tools [Code signing policy](CODE_SIGNING_POLICY.md). An installer released without signing is named `beratools-installer-x.y.z-unsigned.exe` and identified as unsigned in the release notes; Windows may display an unknown-publisher or SmartScreen warning for it.
 
 ### Install with Anaconda
 

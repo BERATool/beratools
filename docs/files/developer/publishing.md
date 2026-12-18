@@ -1,6 +1,6 @@
 # Publishing BERA Tools
 
-PyPI, Conda, and Windows installer releases are manually dispatched using the workflow on `main`, with a release tag selecting the source to build. Tags from 0.7.0 on can be built again (see [Versioning](#versioning)). Pushing a version tag does not start publishing. Windows signing is currently off by default; uncheck **Skip SignPath** to enable it for a run.
+PyPI, Conda, and Windows installer releases are manually dispatched using the workflow on `main`, with a release tag selecting the source to build. Tags from 0.7.0 on can be built again (see [Versioning](#versioning)). Pushing a version tag does not start publishing. Windows installers are signed by default; check **Skip SignPath** only for an explicitly unsigned build.
 
 ## Versioning
 
@@ -92,7 +92,7 @@ The workflow builds the tagged recipe, installs the resulting package into a sep
 
 ## Windows Installer Signing
 
-Windows installers follow the project [Code signing policy](https://github.com/BERATool/beratools/blob/main/CODE_SIGNING_POLICY.md). **Skip SignPath** (`skip_signing`) is checked by default, so signing is off. Uncheck it to enable signing for a run. Test and release signing use the same SignPath artifact configuration so a manual test validates the artifact that will later be released.
+Windows installers follow the project [Code signing policy](https://github.com/BERATool/beratools/blob/main/CODE_SIGNING_POLICY.md). **Skip SignPath** (`skip_signing`) is unchecked by default, so signing is on. Check it only for an explicitly unsigned build. Test and release signing use the same SignPath artifact configuration so a manual test validates the artifact that will later be released.
 
 | Trigger | Skip SignPath | Signing policy | Result |
 | --- | --- | --- | --- |
@@ -106,7 +106,7 @@ Windows installers follow the project [Code signing policy](https://github.com/B
 Run a test after changing the installer, its build script, the signing workflow, or the SignPath artifact configuration.
 
 1. Open [Build Windows Installer](https://github.com/BERATool/beratools/actions/workflows/build-win-installer.yml) in GitHub Actions.
-2. Select **Run workflow**, choose the branch to test, leave the release tag empty, and uncheck **Skip SignPath**.
+2. Select **Run workflow**, choose the branch to test, leave the release tag empty, and leave **Skip SignPath** unchecked.
 3. Wait for the `Submit installer to SignPath` step to complete using `test-signing`.
 4. Confirm the run contains both `beratools-installer-unsigned` and `beratools-installer-signed` artifacts.
 5. Confirm `Upload signed installer to release` was skipped.
@@ -117,7 +117,7 @@ The test certificate is self-signed, so `Get-AuthenticodeSignature` may report `
 
 1. Ensure the publishing workflow and SignPath configuration are ready.
 2. Select an existing numeric release tag in `main`'s history, or merge release changes and create a new tag.
-3. Open [Build Windows Installer](https://github.com/BERATool/beratools/actions/workflows/build-win-installer.yml), select **Run workflow**, choose `main`, enter the version tag in **Version tag to release**, and uncheck **Skip SignPath**.
+3. Open [Build Windows Installer](https://github.com/BERATool/beratools/actions/workflows/build-win-installer.yml), select **Run workflow**, choose `main`, enter the version tag in **Version tag to release**, and leave **Skip SignPath** unchecked.
 4. Confirm the source summary shows the chosen tag's SHA, the installer version matches the tag, and the workflow submits with `release-signing`.
 5. Open the signing request from the SignPath email or the URL printed by the workflow.
 6. An authorized SignPath approver must approve the request within the workflow's one-hour timeout.
@@ -128,12 +128,12 @@ The person who creates the tag does not need to be a SignPath approver. With mul
 
 ### Explicit Unsigned Build or Release
 
-While SignPath configuration is being updated, leave the default **Skip SignPath** selection checked when dispatching the installer workflow. This builds normally but skips SignPath submission, signature verification, and signed-artifact upload. A failed signing request never falls back to unsigned publishing automatically.
+Only when signing is unavailable, as while the SignPath configuration is being updated, check **Skip SignPath** when dispatching the installer workflow. This builds normally but skips SignPath submission, signature verification, and signed-artifact upload. A failed signing request never falls back to unsigned publishing automatically.
 
 - Leave the release tag empty for an unsigned Actions artifact only.
 - For a GitHub Release, dispatch from `main` with an existing numeric tag in that commit's history. The same tag validation applies even when signing is skipped.
 - Download `beratools-installer-x.y.z-unsigned.exe` from the `beratools-installer-unsigned` artifact or the GitHub Release. Release notes explicitly identify it as unsigned. Windows may display an unknown-publisher or SmartScreen warning.
-- Uncheck **Skip SignPath** on a later run to resume signing. The signed filename is separate from the unsigned filename; existing assets are not overwritten.
+- Later runs sign again, as **Skip SignPath** starts unchecked. The signed filename is separate from the unsigned filename; existing assets are not overwritten.
 
 ### Installer Identity
 
