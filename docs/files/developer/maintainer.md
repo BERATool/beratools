@@ -56,11 +56,11 @@ Here is a summary of the actions defined in all workflow files in `.github/workf
     - Installs Python graph bindings as `python-igraph` before the project's `--no-deps` installation. Run this matrix before releases or after dependency changes.
 
 - __build-win-installer.yml__
-    - Summary: Builds the Windows installer in test or release mode, with signing currently off by default.
+    - Summary: Builds the Windows installer in test or release mode, with signing on by default.
     - Trigger: Manually triggered via `workflow_dispatch` on the selected branch.
     - With signing enabled and no release tag, uses `test-signing` and uploads test-signed Actions artifacts without publishing a GitHub Release.
     - With a release tag, requires dispatch from `main`, validates that the tag's commit belongs to that commit's history, and builds the tagged snapshot. Older tags are allowed.
-    - **Skip SignPath** is checked by default. Unsigned Actions artifacts are retained; a validated release tag also publishes a `-unsigned.exe` asset with unsigned release notes. Uncheck it to use `release-signing` and publish a verified signed installer. Signing failures do not activate this option automatically.
+    - **Skip SignPath** is unchecked by default, so a release tag uses `release-signing` and publishes a verified signed installer. Check it only for an explicitly unsigned build: unsigned Actions artifacts are retained, and a validated release tag also publishes a `-unsigned.exe` asset with unsigned release notes. Signing failures do not activate this option automatically.
 
 - __publish_to_anaconda.yml__
     - Summary: Builds and smoke-tests Conda packages, publishes eligible releases to Anaconda.org, and attaches test data to GitHub Releases.

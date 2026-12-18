@@ -37,7 +37,7 @@ Northern Alberta, Canada*](https://doi.org/10.3390/f17040489), *Forests* 17, 489
 
 ## Code signing policy
 
-BERA Tools Windows signing is currently off by default and can be enabled per run according to the project [Code signing policy](https://github.com/BERATool/beratools/blob/main/CODE_SIGNING_POLICY.md). Unsigned releases use the `-unsigned.exe` suffix and are identified as unsigned in the release notes.
+BERA Tools Windows installers from 0.7.3 on are signed according to the project [Code signing policy](https://github.com/BERATool/beratools/blob/main/CODE_SIGNING_POLICY.md). An installer released without signing uses the `-unsigned.exe` suffix and is identified as unsigned in the release notes.
 
 ## License
 
