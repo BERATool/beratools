@@ -2,7 +2,7 @@
 
 Ground classification, DTM, normalization, CHM/DSM and hummock/hollow split large point clouds into
 square tiles. Each tile must fit in one R worker's memory, so tile sizes follow the point density:
-500 m where the data is sparse, down to 100 m where it's dense. See
+500 m where the data is sparse, down to 25 m where it's very dense. See
 [How the PC2Products Tools Run](tool_behaviour.md#how-all-the-tools-behave) for the `tiling` and
 `skip_existing` options. [Tile LiDAR Data](../user/lidar_tile.md) cuts the same tiles ahead of
 time and writes them to a folder, for the tools to process by file.
@@ -16,7 +16,7 @@ Before any points are read, the tool plans the tiles from the point counts store
 flowchart LR
     A["LAS/LAZ files<br/>+ .lax index<br/>(point counts)"] --> B["50 m<br/>density grid"]
     B --> C["500 m blocks<br/>each gets the largest<br/>tile size that fits"]
-    C --> D["One lidR run per size<br/>500 → 250 → 125 → 100 m<br/>workers in parallel"]
+    C --> D["One lidR run per size<br/>500 → 250 → 125 → 100 → 50 → 25 m<br/>workers in parallel"]
     D --> E["Tile outputs<br/>named by corner"]
     D --> F["tiles_&lt;suffix&gt;.csv<br/>the plan, for resuming"]
 ```
@@ -24,16 +24,16 @@ flowchart LR
 ## Each 500 m block gets one tile size
 
 The data is divided into 500 m blocks aligned to the coordinate grid at 0, 0. For each block the
-planner tries 500 m first, then 250, 125 and 100 m, and keeps the largest size whose densest tile
-still fits in a worker's memory. All four sizes divide 500 m evenly, so the tiles of a block fill it
-exactly, and blocks of different sizes sit side by side without gaps or overlap.
+planner tries 500 m first, then 250, 125, 100, 50 and 25 m, and keeps the largest size whose
+densest tile still fits in a worker's memory. All six sizes divide 500 m evenly, so the tiles of a
+block fill it exactly, and blocks of different sizes sit side by side without gaps or overlap.
 
 ![Four 500 m blocks split into 1, 4, 16 and 25 tiles](images/tiling_blocks.svg)
 
 ## Every tile reads a buffer around it
 
 A tile is processed with a buffer of points around it, so results don't break at the tile edge.
-Ground classification uses 20 m and the other tools 30 m. The buffer comes from neighbouring tiles,
+Ground classification uses 20 m and the other tools 30 m, except Normalize LiDAR Data, whose `buffer` is a parameter (30 m by default). The buffer comes from neighbouring tiles,
 and from other files when the tile is near a file edge; the `.lax` index lets the tool read just that
 strip. After processing, the buffer is dropped and only the tile itself is written. Small tiles read
 proportionally more buffer, which is why the planner uses the largest size that fits.
@@ -46,6 +46,12 @@ proportionally more buffer, which is why the planner uses the largest size that 
 | 250 m | 1.35 | 1.54 |
 | 125 m | 1.74 | 2.19 |
 | 100 m | 1.96 | 2.56 |
+| 50 m | 3.24 | 4.84 |
+| 25 m | 6.76 | 11.56 |
+
+The 50 and 25 m sizes are for very dense data, such as drone scans, where even a 100 m tile with
+its buffer doesn't fit. They read several times more points than they keep, so the planner uses
+them only in the blocks that need them.
 
 ## Real_Lidar at 11.5 GB free memory
 

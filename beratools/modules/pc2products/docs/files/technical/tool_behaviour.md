@@ -63,10 +63,11 @@ their R packages the same way:
   - `tiling`: always split the data into square tiles sized for the free memory and the data's
     density. Use it for a single large file. The point counts of every file are read from its
     `.lax` spatial index, and the data is split into 500 m blocks, aligned at 0, 0. Each block is
-    tiled with the largest of 500, 250, 125 and 100 m whose densest tile, with its buffer, fits,
-    so sparse areas get large tiles, which read less buffer, and dense areas small ones. The
-    number of workers is the one with the least estimated time, buffers included: more workers
-    have less memory each, so smaller tiles. The tool processes the tiles of each size in turn and
+    tiled with the largest of 500, 250, 125, 100, 50 and 25 m whose densest tile, with its
+    buffer, fits, so sparse areas get large tiles, which read less buffer, and dense areas small
+    ones. The number of workers is the one with the least estimated time, buffers included: more
+    workers have less memory each, so smaller tiles. The tool processes the tiles of each size in
+    turn and
     prints, for example, `Processing 162 tile(s) of 125 m...`. A tile that overlaps the data by
     1 cm or less is left out: when a file's points reach a hair past a tile edge (coordinates
     stored with an offset that can't hold the edge exactly), those few points no longer make a

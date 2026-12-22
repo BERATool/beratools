@@ -19,15 +19,16 @@ import beratools.modules.mapping.algo_vertex_optimization as bt_vo
 import beratools.utility.spatial_common as sp_common
 from beratools.utility.tool_args import CallMode, to_bool
 
-LOGGER_NAME="vertex_optimization"
+LOGGER_NAME = "vertex_optimization"
 logger = logging.getLogger(LOGGER_NAME)
+
 
 def vertex_optimization(
     in_line,
     in_raster,
     search_distance,
-    line_radius,
     out_line,
+    line_radius=35,
     optimize_internal_vertices=False,
     processes=0,
     call_mode=CallMode.CLI,
@@ -36,7 +37,7 @@ def vertex_optimization(
     optimize_internal_vertices = to_bool(optimize_internal_vertices)
 
     in_file, in_layer = sp_common.decode_file_layer(in_line)
-    if not sp_common.compare_crs(sp_common.vector_crs(in_file,in_layer), sp_common.raster_crs(in_raster)):
+    if not sp_common.compare_crs(sp_common.vector_crs(in_file, in_layer), sp_common.raster_crs(in_raster)):
         return
 
     vg = bt_vo.VertexGrouping(

@@ -12,7 +12,7 @@ def rpy_lidar_tile(in_las_folder,
             out_folder,
             buffer=30.0,
             tile_size=0.0,
-            laz:bool=True,
+            laz:bool=False,
             skip_existing:bool=False,
             processes=0,
             **kwargs,):

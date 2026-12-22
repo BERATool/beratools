@@ -36,26 +36,26 @@ from pathlib import Path
 from beratools.modules.mapping.canopy_threshold_relative import main_canopy_threshold_relative
 from beratools.modules.mapping.line_footprint_functions import main_line_footprint_relative
 from beratools.utility.spatial_common import decode_file_layer
-from beratools.utility.tool_args import to_bool
+from beratools.utility.tool_args import CallMode, to_bool
 
 
 def line_footprint_relative(
     in_line,
     in_chm,
-    max_ln_width,
-    exp_shk_cell,
     out_footprint,
-    out_centerline,
-    off_ln_dist,
-    canopy_percentile,
-    canopy_thresh_percentage,
-    tree_radius,
-    max_line_dist,
-    canopy_avoidance,
-    exponent,
-    processes,
-    call_mode,
-    log_level,
+    max_ln_width=32.0,
+    exp_shk_cell=0,
+    out_centerline="",
+    off_ln_dist=10.0,
+    canopy_percentile=90,
+    canopy_thresh_percentage=50,
+    tree_radius=1.5,
+    max_line_dist=1.5,
+    canopy_avoidance=0.0,
+    exponent=1,
+    processes=0,
+    call_mode=CallMode.CLI,
+    log_level="INFO",
     merge_by_original_line=False,
 ):
     """
@@ -76,12 +76,12 @@ def line_footprint_relative(
         in_line: Input line file.
         in_chm: CHM raster used to calculate the surrounding forest percentile
             and to build the canopy and cost rasters.
+        out_footprint: Output footprint polygon file.
         max_ln_width: Maximum processing width for input lines. A large value
             increases processing time; a small value may clip the footprint.
         exp_shk_cell: Cell range used to expand and shrink the corridor before
             polygons are generated, to remove small artifacts. Use 0 when the
             cell size is 1 m or larger.
-        out_footprint: Output footprint polygon file.
         out_centerline: Optional output centerline file.
         off_ln_dist: Offset distance from input lines. Currently not used.
         canopy_percentile: Nth percentile of the surrounding forest height.
@@ -141,13 +141,15 @@ def line_footprint_relative(
         merge_by_original_line=to_bool(merge_by_original_line),
     )
 
+
 if __name__ == "__main__":
     from beratools.utility.tool_args import compose_tool_kwargs
+
     start_time = time.time()
     print("[info]: Dynamic CC and Footprint processing started")
     print("[info]: Current time: {}".format(time.strftime("%d %b %Y %H:%M:%S", time.localtime())))
 
-    args=compose_tool_kwargs("line_footprint_relative")
+    args = compose_tool_kwargs("line_footprint_relative")
 
     line_footprint_relative(**args)
 

@@ -35,7 +35,7 @@ from beratools.modules.mapping.algo_canopy_footprint_absolute import (
 )
 from beratools.utility.tool_args import CallMode
 
-LOGGER_NAME="canopy_footprint_abs"
+LOGGER_NAME = "canopy_footprint_abs"
 logger = logging.getLogger(LOGGER_NAME)
 
 
@@ -51,7 +51,7 @@ def canopy_footprint_abs(
     corridor_thresh=3.0,
     max_ln_width=32.0,
     exp_shk_cell=0,
-    out_footprint=None,
+    out_footprint="",
     footprint_mode="absolute",
     tree_radius=1.5,
     max_line_dist=1.5,

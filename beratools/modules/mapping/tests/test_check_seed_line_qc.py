@@ -1035,7 +1035,7 @@ def test_check_seed_line_grouping_and_densify_enabled_paths(tmp_path, monkeypatc
         group_lines=True,
         densify_long_lines=True,
         max_segment_length=3,
-        preclean_close_distance=2.0,
+        preclean_close_distance=None,
     )
 
     out = gpd.read_file(out_gpkg, layer="seed_checked")
@@ -1346,7 +1346,7 @@ def test_schema_marks_chm_shrink_as_optional():
     assert params["preclean_vertices"]["type"] == "list"
     assert params["preclean_vertices"]["default"] is True
     assert params["preclean_close_distance"]["type"] == "number"
-    assert params["preclean_close_distance"]["default"] == 2.0
+    assert params["preclean_close_distance"]["default"] == 0.0
     assert params["preclean_close_distance"]["depends_on"]["variable"] == "preclean_vertices"
     assert params["preclean_close_distance"]["depends_on"]["condition"] is True
     assert params["preclean_close_distance"]["depends_on"]["mode"] == "hide"

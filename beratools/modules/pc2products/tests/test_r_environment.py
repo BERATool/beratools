@@ -73,3 +73,33 @@ def test_r_install_library_of_standalone_r_is_the_user_library(tmp_path):
     assert user_lib.is_dir()
     assert os.path.samefile(lib, user_lib)
     assert os.path.samefile(first, user_lib)
+
+
+LIBRARY_PATHS = """
+from beratools.modules.pc2products import r_common
+r_common.initialize_r()
+from beratools.modules.pc2products import r_interface
+print("IN_ENV", r_interface.R_IN_ENV)
+for path in r_common.r(".libPaths()"):
+    print("PATH", path)
+"""
+
+
+def test_environment_r_ignores_the_user_library_when_r_common_starts_it(tmp_path):
+    """r_common alone starts R: the user's library must be left out before R starts, not after."""
+    import subprocess
+    import sys
+
+    user_lib = tmp_path / "win-library" / "4.5"
+    user_lib.mkdir(parents=True)
+    result = subprocess.run(
+        [sys.executable, "-c", LIBRARY_PATHS], capture_output=True, text=True, timeout=300,
+        env={**os.environ, "R_LIBS_USER": str(user_lib)},
+    )
+    assert result.returncode == 0, result.stderr
+    lines = result.stdout.splitlines()
+    if "IN_ENV True" not in lines:
+        pytest.skip("R is outside the environment, where it uses the user's library")
+    paths = [line.split(" ", 1)[1] for line in lines if line.startswith("PATH ")]
+    assert paths
+    assert not any(os.path.samefile(path, user_lib) for path in paths), paths

@@ -12,11 +12,16 @@ def rpy_normalized_PC(in_las_folder,
                       out_folder,
                       style,
                       processes=0,
+                      buffer=30.0,
                       tiling="auto",
                       skip_existing:bool=False,
+                      laz:bool=False,
                       **kwargs, ):
 
     tiling = r_common.check_tiling(tiling)
+    buffer = float(buffer)
+    if buffer < 0:
+        raise ValueError(f"buffer must be 0 or more metres, not {buffer}")
     r_common.check_las_files_existence(in_las_folder)
     r_common.check_las_out_folder_existence(out_folder)
     packages = ['lidR', 'gstat', 'rlas', 'future', 'terra', 'sp','raster','stars','sf']
@@ -51,7 +56,7 @@ def rpy_normalized_PC(in_las_folder,
         r_normalized_PC = r_common.robjects.globalenv['normalized_lidar_kriging']
     # Invoking the R function
     r_normalized_PC(in_las_folder, out_folder,  max_workers, r_common.free_memory(), tiling,
-                    to_bool(skip_existing))
+                    to_bool(skip_existing), buffer, to_bool(laz))
 
 if __name__ == '__main__':
 
