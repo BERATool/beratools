@@ -1,7 +1,7 @@
 {
   "$schema": "../../gui/assets/module.schema.json",
   "module": "pc2products",
-  "version": "0.7.3",
+  "version": "0.7.4",
   "requires_frame": ">=0.7",
   "category": "PC2Products",
   "description": "Tools used to work with LiDAR point cloud data to produce different results. e.g. DTM, DSM and CHM.",
@@ -92,7 +92,7 @@
     },
     {
       "name": "Tile LiDAR Data",
-      "info": "Split the LiDAR files (las/laz) of a folder into square tiles sized by the point density: each 500 m block gets the largest of 500, 250, 125 or 100 m tiles whose densest tile, with its buffer, fits in the free memory, so the processing tools can later process the tiles by file. Tiles are named by their lower-left corner, the plan of tile sizes is saved as tiles.csv, and each tile gets a spatial index (.lax).",
+      "info": "Split the LiDAR files (las/laz) of a folder into square tiles sized by the point density: each 500 m block gets the largest of 500, 250, 125, 100, 50 or 25 m tiles whose densest tile, with its buffer, fits in the free memory, so the processing tools can later process the tiles by file. Tiles are named by their lower-left corner, the plan of tile sizes is saved as tiles.csv, and each tile gets a spatial index (.lax).",
       "batch_processing": false,
       "tool_type": "python",
       "tool_api": "rpy_lidar_tile",
@@ -137,7 +137,7 @@
         {
           "variable": "tile_size",
           "label": "Tile size (m)",
-          "description": "Set to 0 to size the tiles by the point density (500 to 100 m), or give one size in metres for all tiles.",
+          "description": "Set to 0 to size the tiles by the point density (500 to 25 m), or give one size in metres for all tiles.",
           "type": "number",
           "subtype": "float",
           "default": 0.0,
@@ -147,14 +147,14 @@
         {
           "variable": "laz",
           "label": "Compress the tiles (LAZ)",
-          "description": "Set to true to write LAZ tiles, about a third of the size of LAS, or false for LAS, which is faster to read.",
+          "description": "Set to true to write compressed LAZ tiles, about a third of the size of LAS. The default is false: LAS, which is faster to read. An output folder can't hold both: the tool stops if it already holds tiles in the other format.",
           "type": "list",
           "subtype": "bool",
           "data": [
             true,
             false
           ],
-          "default": true,
+          "default": false,
           "output": false,
           "optional": true
         },
@@ -273,6 +273,20 @@
           "optional": true
         },
         {
+          "variable": "laz",
+          "label": "Compress the outputs (LAZ)",
+          "description": "Set to true to write compressed LAZ files, about a third of the size of LAS. The default is false: LAS, which is faster to read. An output folder can't hold both: the tool stops if it already holds this tool's outputs in the other format.",
+          "type": "list",
+          "subtype": "bool",
+          "data": [
+            true,
+            false
+          ],
+          "default": false,
+          "output": false,
+          "optional": true
+        },
+        {
           "variable": "skip_existing",
           "label": "Skip tiles with outputs",
           "description": "Set to true to resume a run that stopped: tiles whose outputs in the output folder are complete are not processed again. Use it only with the same parameters and tiling, as the output names don't record all of them.",
@@ -339,6 +353,16 @@
           "optional": false
         },
         {
+          "variable": "buffer",
+          "label": "Buffer (m)",
+          "description": "Width of the strip of neighbouring points read around each tile, so the terrain doesn't break at the tile edges. It must bridge the widest gap between ground points at a tile edge, such as under dense canopy, buildings or water. The default is 30; a smaller buffer reads fewer points, so dense data fits in less memory.",
+          "type": "number",
+          "subtype": "float",
+          "default": 30.0,
+          "output": false,
+          "optional": true
+        },
+        {
           "variable": "tiling",
           "label": "How to split the data",
           "description": "'auto' tiles the data only when a file is too large for the free memory, 'by_file' processes each input file as one tile (and tiles the data instead when a file is too large for the free memory), and 'tiling' always splits the data into tiles sized for the free memory.",
@@ -350,6 +374,20 @@
             "tiling"
           ],
           "default": "auto",
+          "output": false,
+          "optional": true
+        },
+        {
+          "variable": "laz",
+          "label": "Compress the outputs (LAZ)",
+          "description": "Set to true to write compressed LAZ files, about a third of the size of LAS; the elevations are kept in the Zref attribute either way. The default is false: LAS, which is faster to read. An output folder can't hold both: the tool stops if it already holds this tool's outputs in the other format.",
+          "type": "list",
+          "subtype": "bool",
+          "data": [
+            true,
+            false
+          ],
+          "default": false,
           "output": false,
           "optional": true
         },

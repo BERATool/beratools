@@ -152,6 +152,8 @@ class TestNormalize:
         assert isinstance(_find_widget(tw, "in_las_folder"), FileSelector)
         assert isinstance(_find_widget(tw, "out_folder"), FileSelector)
         assert isinstance(_find_widget(tw, "style"), OptionsInput)
+        assert _find_widget(tw, "buffer").get_value() == {"buffer": 30.0}
+        assert _find_widget(tw, "laz").get_value() == {"laz": False}
 
     def test_style_options(self, make_tool_widget):
         tw = make_tool_widget(self.TOOL)
@@ -166,7 +168,7 @@ class TestNormalize:
 
         args = tw.get_widgets_arguments()
         assert args == {"in_las_folder": las_folder, "out_folder": str(tmp_path), "style": "kriging",
-                        "tiling": "auto", "skip_existing": False}
+                        "buffer": 30.0, "tiling": "auto", "laz": False, "skip_existing": False}
         assert btdata.validate_tool_params(self.TOOL, args) == args
 
     def test_invalid_style_rejected(self, btdata, las_folder, tmp_path):
@@ -255,7 +257,7 @@ class TestLidarTile:
 
         args = tw.get_widgets_arguments()
         assert args == {"in_las_folder": las_folder, "out_folder": str(tmp_path), "buffer": 30.0,
-                        "tile_size": 0.0, "laz": True, "skip_existing": False}
+                        "tile_size": 0.0, "laz": False, "skip_existing": False}
         assert btdata.validate_tool_params(self.TOOL, args) == args
 
 
@@ -333,11 +335,12 @@ class TestGroundCsf:
         assert isinstance(_find_widget(tw, "cloth_resolution"), NumericInput)
         assert isinstance(_find_widget(tw, "rigidness"), OptionsInput)
         assert isinstance(_find_widget(tw, "tiling"), OptionsInput)
+        assert isinstance(_find_widget(tw, "laz"), BooleanInput)
 
     def test_optional_params_hidden_when_advanced_off(self, make_tool_widget):
         tw = make_tool_widget(self.TOOL, show_advanced=False)
         for variable in ("slope", "class_threshold", "cloth_resolution", "rigidness", "tiling",
-                         "skip_existing"):
+                         "laz", "skip_existing"):
             assert _find_widget(tw, variable).isHidden()
 
     def test_toggle_slope(self, make_tool_widget):
@@ -368,6 +371,7 @@ class TestGroundCsf:
         assert args["cloth_resolution"] == pytest.approx(2.0)
         # The combobox hands back the option text, not an int
         assert args["rigidness"] == "2"
+        assert args["laz"] is False
 
         validated = btdata.validate_tool_params(self.TOOL, args)
         assert validated["slope"] is True

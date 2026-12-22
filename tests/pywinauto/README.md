@@ -25,7 +25,7 @@ python -m pytest tests/pywinauto/ -v -m gui
 python -m pytest tests/pywinauto/test_gui_tools.py -v -k "test_select_tool" -m gui
 
 # Run only form-filling tests
-python -m pytest tests/pywinauto/test_gui_tools.py -v -k "test_fill_form" -m gui
+python -m pytest tests/pywinauto/test_gui_tools.py -v -k "TestVertexOptimization" -m gui
 
 # Skip pywinauto GUI tests when running the full suite
 python -m pytest tests/ --ignore=tests/pywinauto
@@ -37,7 +37,7 @@ python -m pytest tests/ --ignore=tests/pywinauto
 |---|---|
 | `conftest.py` | Fixtures: `bera_app` (subprocess launch + pywinauto connect), helper functions for widget interaction |
 | `gui_test_config.py` | Test data paths, parameter type lookup, `make_test_data()` factory |
-| `test_gui_tools.py` | Window basics, tool selection, form filling per tool, file dialog, numeric/boolean/option inputs, slider, load defaults |
+| `test_gui_tools.py` | Window basics, tool selection, one whole-form smoke test (Vertex Optimization), file dialog, numeric/boolean/option inputs, slider, load defaults. Per-tool form checks are in `tests/pytest_qt/` |
 
 ## How It Works
 

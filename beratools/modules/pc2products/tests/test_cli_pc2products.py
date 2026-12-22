@@ -81,7 +81,7 @@ def test_tile_converts_numbers_and_bools(fake_tool):
             "--tile_size",
             "250",
             "--laz",
-            "false",
+            "true",
         ],
         prog_name="bt",
     )
@@ -90,7 +90,7 @@ def test_tile_converts_numbers_and_bools(fake_tool):
     assert fake_tool["out_folder"] == "Tiles"
     assert fake_tool["tile_size"] == 250.0
     assert fake_tool["buffer"] == 30.0
-    assert fake_tool["laz"] is False
+    assert fake_tool["laz"] is True
     assert fake_tool["skip_existing"] is False
 
 
@@ -133,6 +133,8 @@ def test_gnd_csf_converts_bool_and_int(fake_tool):
             "2",
             "--class_threshold",
             "0.3",
+            "--laz",
+            "true",
         ],
         prog_name="bt",
     )
@@ -142,6 +144,7 @@ def test_gnd_csf_converts_bool_and_int(fake_tool):
     assert fake_tool["rigidness"] == 2 and type(fake_tool["rigidness"]) is int
     assert fake_tool["class_threshold"] == pytest.approx(0.3)
     assert fake_tool["cloth_resolution"] == 1.0
+    assert fake_tool["laz"] is True
 
 
 def test_gnd_csf_optional_defaults(fake_tool):
@@ -154,6 +157,7 @@ def test_gnd_csf_optional_defaults(fake_tool):
     assert fake_tool["class_threshold"] == 0.5
     assert fake_tool["cloth_resolution"] == 1.0
     assert fake_tool["rigidness"] == 1
+    assert fake_tool["laz"] is False
 
 
 @pytest.mark.parametrize(

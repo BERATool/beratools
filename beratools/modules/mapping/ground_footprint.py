@@ -34,7 +34,7 @@ from beratools.modules.mapping.algo_merge_lines import custom_line_merge
 from beratools.modules.mapping.algo_split_with_lines import LineSplitter
 from beratools.utility.tool_args import CallMode, to_bool
 
-LOGGER_NAME="ground_footprint"
+LOGGER_NAME = "ground_footprint"
 logger = logging.getLogger(LOGGER_NAME)
 
 FP_FIXED_WIDTH_DEFAULT = 5.0
@@ -267,10 +267,10 @@ def calculate_average_width(line, in_poly, offset, n_samples):
 def ground_footprint(
     in_line,
     in_footprint,
-    n_samples,
-    offset,
-    max_width,
     out_footprint,
+    n_samples=15,
+    offset=30.0,
+    max_width=True,
     in_layer_lc_path="least_cost_path",
     merge_group=True,
     merge_by_original_line=False,
@@ -465,9 +465,9 @@ def ground_footprint(
         # Ensure only polygons are saved in clean_footprint
         def ensure_polygons(gdf, buffer_width=0.01):
             gdf["geometry"] = gdf["geometry"].apply(
-                lambda geom: geom.buffer(buffer_width)
-                if geom.geom_type in ["LineString", "MultiLineString"]
-                else geom
+                lambda geom: (
+                    geom.buffer(buffer_width) if geom.geom_type in ["LineString", "MultiLineString"] else geom
+                )
             )
             gdf = gdf[gdf.geometry.type.isin(["Polygon", "MultiPolygon"])]
             return gdf

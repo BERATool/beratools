@@ -227,6 +227,10 @@ def initialize_r():
     # first; see r_interface
     os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
     os.environ.setdefault("OMP_NUM_THREADS", "1")
+    # Locate R, set up its DLL path and isolate its library before rpy2 starts R,
+    # whichever module calls first.
+    import beratools.modules.pc2products.r_interface  # noqa: F401
+
     # Importing rpy2.robjects starts R, whose startup on Windows raises access violations that it
     # catches itself; see faulthandler_pause
     from beratools.utility.faulthandler_pause import faulthandler_paused
@@ -256,19 +260,17 @@ def initialize_r():
     # readLAScatalog.
     callbacks.consolewrite_print = lambda s: orig_print(decode_r_code_points(s))
     callbacks.consolewrite_warnerror = lambda s: orig_warn(decode_r_code_points(s))
-    # Locate R, set up its DLL path and isolate its library before rpy2 starts R,
-    # whichever module calls first.
-    import beratools.modules.pc2products.r_interface  # noqa: F401
-
     robjects = robjects_module
     r = robjects.r
 
     # Run R non-interactively, as Rscript does. lidR then reports each tile as a line on stdout
     # ("Chunk 3 of 7 (42.9%): state ✓"), which the GUI reads as progress. Interactive, it draws a
-    # progress bar with the 'progress' package when that is installed, which came out broken
-    # ("-2147483648%") or not at all under the GUI. Interactive is also what makes lidR draw its map
-    # of the tiles in an R Graphics window, so BERATOOLS_R_GRAPHICS=1 keeps R interactive for it;
-    # the GUI's progress bar then follows lidR's text bar, which works without 'progress' installed.
+    # progress bar with the 'progress' package when that is installed, which didn't show under the
+    # GUI. (The "[  ] -2147483648% ETA: -2147483648s" bars seen while retiling come from rlas's
+    # reader, not from lidR or 'progress'; the GUI drops them.) Interactive is also what makes lidR
+    # draw its map of the tiles in an R Graphics window, so BERATOOLS_R_GRAPHICS=1 keeps R
+    # interactive for it; the GUI's progress bar then follows lidR's text bar, which works without
+    # 'progress' installed.
     # The lines hold symbols a Windows pipe's code page can't encode, so the output is UTF-8.
     from rpy2.rinterface_lib import openrlib
     openrlib.rlib.R_Interactive = r_graphics_enabled()

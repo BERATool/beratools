@@ -11,18 +11,19 @@ import beratools.modules.pc2products.r_common as r_common  # noqa: E402
 def rpy_gnd_csf(in_las_folder,
             out_folder,
             slope:bool=False,
-            class_threshold=0.3,
+            class_threshold=0.5,
             cloth_resolution=1.0,
             rigidness=1,
             processes=1,
             tiling="auto",
             skip_existing:bool=False,
+            laz:bool=False,
             **kwargs,):
     """
     Classify the ground points of LiDAR data with the Cloth Simulation Filter (CSF).
 
     INPUT: LiDAR folder, output folder, slope (steep terrain), class threshold, cloth resolution,
-    rigidness, tiling, skip existing outputs
+    rigidness, tiling, skip existing outputs, laz (write LAZ instead of LAS)
     returnValue: none; the ground-classified LiDAR files are written to out_folder
     """
     tiling = r_common.check_tiling(tiling)
@@ -57,7 +58,8 @@ def rpy_gnd_csf(in_las_folder,
     classify_gnd_csf_algorith(in_las_folder, out_folder, to_bool(slope), float(class_threshold),
                               float(cloth_resolution),int(rigidness),
                               max_workers,bool(rest),
-                              r_common.free_memory(), tiling, to_bool(skip_existing))
+                              r_common.free_memory(), tiling, to_bool(skip_existing),
+                              to_bool(laz))
 
 if __name__ == '__main__':
 

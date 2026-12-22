@@ -132,6 +132,20 @@ def bera_app():
     proc.wait(timeout=5)
 
 
+@pytest.fixture(autouse=True)
+def close_left_over_dialogs(request):
+    """
+    Close any dialog a test leaves open. The tests share one app, and an open dialog blocks its
+    main window, so without this one stuck dialog makes every later test time out.
+    """
+    yield
+    if "bera_app" not in request.fixturenames:
+        return
+    main = request.getfixturevalue("bera_app")
+    for dlg in app_dialogs(main):
+        close_dialog(main, dlg)
+
+
 # ---------------------------------------------------------------------------
 # Helper functions for widget interaction
 # ---------------------------------------------------------------------------
@@ -254,16 +268,66 @@ def _wait_visible_enabled(ctrl, timeout: float = 5.0):
     raise TimeoutError("Control did not become visible and enabled")
 
 
+def show_advanced_options(main):
+    """
+    Show the advanced options. The setting is shared by all tools for the whole run, so a test that
+    needs them must set it, not toggle it: a toggle hides them if an earlier test showed them.
+    """
+    btn = main.child_window(title_re=".*Advanced Options.*", control_type="Button")
+    btn.wait("visible enabled", timeout=5)
+    if btn.window_text().strip().lower().startswith("show"):
+        btn.click_input()
+        time.sleep(0.4)
+    assert btn.window_text().strip().lower().startswith("hide"), "Advanced options are not shown"
+
+
 def _ensure_advanced_options_visible(main):
     """Show advanced options if currently hidden."""
     try:
-        btn = main.child_window(title_re=".*Advanced Options.*", control_type="Button")
-        btn.wait("visible enabled", timeout=3)
-        if btn.window_text().strip().lower().startswith("show"):
-            btn.click_input()
-            time.sleep(0.4)
+        show_advanced_options(main)
     except Exception:
         pass
+
+
+DIALOG_CLASSES = ("#32770", "QFileDialog", "QMessageBox", "QDialog")  # native, then Qt dialogs
+
+
+def app_dialogs(main):
+    """
+    The dialogs the app has open. A dialog with an owner is a child of it in the UIA tree; one
+    without is a top-level window of the app's process. Only these are looked at, never another
+    program's windows.
+    """
+    try:
+        wrapper = main.wrapper_object()
+        candidates = list(wrapper.children(control_type="Window"))
+        candidates += Desktop(backend="uia").windows(process=wrapper.process_id())
+    except Exception:
+        return []
+
+    dialogs, seen = [], set()
+    for win in candidates:
+        try:
+            if win.element_info.class_name not in DIALOG_CLASSES or not win.is_visible():
+                continue
+            key = win.element_info.runtime_id
+            if key not in seen:
+                seen.add(key)
+                dialogs.append(win)
+        except Exception:
+            continue
+    return dialogs
+
+
+def _wait_for_app_dialog(main, timeout: float):
+    end = time.time() + timeout
+    while True:
+        dialogs = app_dialogs(main)
+        if dialogs:
+            return dialogs[0]
+        if time.time() >= end:
+            return None
+        time.sleep(0.2)
 
 
 def click_browse_and_set_file(main, param_label: str, file_path: str):
@@ -298,64 +362,91 @@ def click_browse_and_set_file(main, param_label: str, file_path: str):
     btn.click_input()
     time.sleep(0.5)
 
-    _handle_file_dialog(file_path)
+    _handle_file_dialog(main, file_path)
 
 
-def _handle_file_dialog(file_path: str):
-    """Type a full file path into a file dialog and confirm."""
-    # Try native Windows dialog first
-    try:
-        dlg = Desktop(backend="uia").window(class_name="#32770")
-        dlg.wait("visible", timeout=5)
-        dlg.set_focus()
+def _handle_file_dialog(main, file_path: str, timeout: float = 15.0):
+    """
+    Type a full file path into the app's file dialog and confirm. Works for the native Windows
+    dialog (#32770) and Qt's own. Fails, with the dialog closed, if the dialog doesn't open within
+    timeout or is still open after confirming: either would otherwise block the app's window.
+    """
+    dlg = _wait_for_app_dialog(main, timeout)
+    if dlg is None:
+        raise AssertionError(f"No file dialog opened within {timeout:.0f} s")
+    dlg.set_focus()
 
-        # File name edit (auto_id 1148 on English Windows)
-        try:
-            filename_edit = dlg.child_window(auto_id="1148", control_type="Edit")
-            filename_edit.wait("visible", timeout=3)
-            filename_edit.set_edit_text(file_path)
-        except Exception:
-            # Fallback: type path via keyboard
-            send_keys(file_path, with_spaces=True)
-
-        time.sleep(0.3)
-
-        # Click Open or press Enter
-        try:
-            open_btn = dlg.child_window(title="Open", control_type="Button")
-            open_btn.click_input()
-        except Exception:
-            try:
-                save_btn = dlg.child_window(title="Save", control_type="Button")
-                save_btn.click_input()
-            except Exception:
-                send_keys("{ENTER}")
-        time.sleep(0.5)
-        return
-    except Exception:
-        pass
-
-    # Fallback: Qt non-native dialog
-    try:
-        dlg = Desktop(backend="uia").window(title_re="Open|Save|Select")
-        dlg.wait("visible", timeout=5)
-        dlg.set_focus()
-        edits = dlg.descendants(control_type="Edit")
-        if edits:
-            edits[-1].set_edit_text(file_path)
-        else:
-            send_keys(file_path, with_spaces=True)
-
-        try:
-            dlg.child_window(title="Open", control_type="Button").click_input()
-        except Exception:
-            send_keys("{ENTER}")
-        time.sleep(0.5)
-    except Exception:
-        # Last resort: just type and press enter
+    # The file name box: auto_id 1148 in the native dialog, otherwise the dialog's last Edit
+    edits = [e for e in dlg.descendants(control_type="Edit") if e.is_visible()]
+    named = [e for e in edits if e.element_info.automation_id == "1148"]
+    target = (named or edits[-1:] or [None])[0]
+    if target is not None:
+        target.set_edit_text(file_path)
+    else:
         send_keys(file_path, with_spaces=True)
+    time.sleep(0.3)
+
+    # The native dialog has three buttons named Open: two drop-down arrows (automation id DropDown),
+    # which open a menu, and the button itself, with the dialog's OK id, 1.
+    buttons = dlg.descendants(control_type="Button")
+    ok = [b for b in buttons if b.element_info.automation_id == "1"]
+    ok = ok or [
+        b
+        for b in buttons
+        if b.window_text() in ("Open", "Save") and b.element_info.automation_id != "DropDown"
+    ]
+    if ok:
+        ok[0].click_input()
+    else:
         send_keys("{ENTER}")
-        time.sleep(0.5)
+
+    end = time.time() + 10
+    while time.time() < end:
+        if not _is_open(main, dlg):
+            return
+        time.sleep(0.2)
+    close_dialog(main, dlg)
+    raise AssertionError("The file dialog was still open 10 s after confirming")
+
+
+def _is_open(main, dlg):
+    """
+    Whether dlg is still one of the app's open dialogs. Not dlg.is_visible(): a wrapper kept from
+    a dialog that has closed still says it is visible.
+    """
+    try:
+        key = dlg.element_info.runtime_id
+    except Exception:
+        return False
+    return any(d.element_info.runtime_id == key for d in app_dialogs(main))
+
+
+def close_dialog(main, dlg):
+    """
+    Close a dialog the way a person would: Escape first, which also closes a menu left open in it,
+    then its Cancel button (id 2 in a native dialog), then a close request.
+    """
+    for attempt in ("escape", "cancel", "close"):
+        try:
+            if not _is_open(main, dlg):
+                return
+            if attempt == "escape":
+                dlg.set_focus()
+                send_keys("{ESC}")
+            elif attempt == "cancel":
+                cancel = [
+                    b
+                    for b in dlg.descendants(control_type="Button")
+                    if b.element_info.automation_id == "2" or b.window_text() == "Cancel"
+                ]
+                if not cancel:
+                    continue
+                cancel[0].click_input()
+            else:
+                dlg.close()
+            time.sleep(0.5)
+        except Exception:
+            return  # the dialog is gone
 
 
 def select_gpkg_layer(main, layer_name: str, combo_index: int = 1):

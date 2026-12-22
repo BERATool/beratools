@@ -41,8 +41,10 @@ TEXT_PROGRESS_BAR_THEN_TEXT = re.compile(r"^\s*\|[=\-\s]*\|\s*(\d{1,3})%")
 # lidR's report of one tile when R runs non-interactively: "Chunk 3 of 7 (42.9%): state ✓".
 # R on Windows may write the symbol as its code point, e.g. "<U+2713>" for ✓.
 LIDR_CHUNK_LINE = re.compile(r"Chunk (\d+) of (\d+) \(([\d.]+)%\): state (\S+)")
-# A step's own bar within one tile, such as CSF's: "[=========>        ] 74% ETA: 0s"
-TILE_STEP_BAR = re.compile(r"^\s*\[[=>\s\-]*\]\s*(\d{1,3})%(\s*ETA:\s*\S*)?\s*$")
+# A step's own bar within one tile, such as CSF's: "[=========>        ] 74% ETA: 0s". rlas's
+# reader draws the same bar while lidR retiles, and as its point count is then 0 it comes out as
+# "[      ] -2147483648% ETA: -2147483648s"; the GUI drops such a bar.
+TILE_STEP_BAR = re.compile(r"^\s*\[[=>\s\-]*\]\s*(-?\d+)%(\s*ETA:\s*\S*)?\s*$")
 # States of a tile that was done (✓) or empty (∅), as symbols or code points
 LIDR_CHUNK_DONE = ("✓", "∅", "<U+2713>", "<U+2205>")
 # How the log describes a tile that ended with a warning (⚠) or an error (✗); the R tools print the
@@ -909,7 +911,9 @@ class MainWindow(QtWidgets.QMainWindow):
                     if segment[bar_then_text.end():].strip():
                         kept.append(segment[bar_then_text.end():])
                 elif TILE_STEP_BAR.match(segment):
-                    self._show_tile_step(min(100, int(TILE_STEP_BAR.match(segment).group(1))))
+                    percent = int(TILE_STEP_BAR.match(segment).group(1))
+                    if 0 <= percent <= 100:
+                        self._show_tile_step(percent)
                 elif segment.strip():
                     kept.append(segment)
             value = "".join(kept)

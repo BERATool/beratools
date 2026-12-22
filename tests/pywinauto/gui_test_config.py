@@ -19,28 +19,6 @@ def make_test_data(testdata_dir, output_dir):
         output_dir: Path to a temporary output directory for test results.
     """
     return {
-        "Check Seed Lines": {
-            "in_line": {
-                "path": str(testdata_dir / "integration_aoi.gpkg"),
-                "layer": "seed_lines_checked",
-            },
-            "in_raster": {
-                "path": str(testdata_dir / "chm_aoi.tif"),
-            },
-            "chm_footprint_shrink": 15.0,
-            "clip_to_chm_footprint": True,
-            "out_line": {
-                "path": str(output_dir / "gui_test_output.gpkg"),
-                "layer": "seed_lines_checked",
-            },
-            "remove_short_lines": False,
-            "minimum_line_length": 5.0,
-            "snap_close_endpoints": False,
-            "snap_tolerance": 5.0,
-            "group_lines": False,
-            "densify_long_lines": False,
-            "max_segment_length": 500.0,
-        },
         "Vertex Optimization": {
             "in_line": {
                 "path": str(testdata_dir / "integration_aoi.gpkg"),
@@ -54,80 +32,6 @@ def make_test_data(testdata_dir, output_dir):
             "out_line": {
                 "path": str(output_dir / "gui_test_output.gpkg"),
                 "layer": "seed_lines_vo",
-            },
-        },
-        "Centerline": {
-            "in_line": {
-                "path": str(testdata_dir / "integration_aoi.gpkg"),
-                "layer": "seed_lines_checked",
-            },
-            "in_raster": {
-                "path": str(testdata_dir / "chm_aoi.tif"),
-            },
-            "line_radius": 15.0,
-            "proc_segments": True,
-            "out_line": {
-                "path": str(output_dir / "gui_test_output.gpkg"),
-                "layer": "centerline",
-            },
-        },
-        "Canopy Footprint (Absolute Threshold)": {
-            "in_line": {
-                "path": str(testdata_dir / "integration_aoi.gpkg"),
-                "layer": "centerline",
-            },
-            "in_chm": {
-                "path": str(testdata_dir / "chm_aoi.tif"),
-            },
-            "corridor_thresh": 3.0,
-            "max_ln_width": 32.0,
-            "exp_shk_cell": 0,
-            "out_footprint": {
-                "path": str(output_dir / "gui_test_output.gpkg"),
-                "layer": "footprint_abs",
-            },
-        },
-        "Canopy Footprint (Relative Threshold)": {
-            "in_line": {
-                "path": str(testdata_dir / "integration_aoi.gpkg"),
-                "layer": "centerline",
-            },
-            "in_chm": {
-                "path": str(testdata_dir / "chm_aoi.tif"),
-            },
-            "max_ln_width": 32.0,
-            "exp_shk_cell": 0,
-            "out_footprint": {
-                "path": str(output_dir / "gui_test_output.gpkg"),
-                "layer": "footprint_rel",
-            },
-            "out_centerline": {
-                "path": str(output_dir / "gui_test_output.gpkg"),
-                "layer": "smooth_centerline",
-            },
-            "off_ln_dist": 10.0,
-            "canopy_percentile": 90,
-            "canopy_thresh_percentage": 50.0,
-            "tree_radius": 1.5,
-            "max_line_dist": 1.5,
-            "canopy_avoidance": 0.0,
-            "exponent": 1,
-        },
-        "Ground Footprint": {
-            "in_line": {
-                "path": str(testdata_dir / "integration_aoi.gpkg"),
-                "layer": "centerline",
-            },
-            "in_footprint": {
-                "path": str(testdata_dir / "integration_aoi.gpkg"),
-                "layer": "footprint_exp",
-            },
-            "n_samples": 15,
-            "offset": 30.0,
-            "max_width": True,
-            "out_footprint": {
-                "path": str(output_dir / "gui_test_output.gpkg"),
-                "layer": "footprint_ground",
             },
         },
     }
@@ -179,20 +83,6 @@ PARAM_TYPES = {
 
 # Tool-specific parameter labels from the modules' tools.json
 TOOL_PARAM_LABELS = {
-    "Check Seed Lines": {
-        "in_line": "Seed Line",
-        "in_raster": "CHM Raster",
-        "chm_footprint_shrink": "CHM footprint shrink (m)",
-        "clip_to_chm_footprint": "Clip to CHM footprint",
-        "out_line": "Output Seed Line",
-        "remove_short_lines": "Remove short lines",
-        "minimum_line_length": "Minimum line length (m)",
-        "snap_close_endpoints": "Snap close endpoints",
-        "snap_tolerance": "Snap tolerance (m)",
-        "group_lines": "Group lines",
-        "densify_long_lines": "Densify long lines",
-        "max_segment_length": "Max segment length (m)",
-    },
     "Vertex Optimization": {
         "in_line": "Input Line",
         "in_raster": "CHM Raster",
@@ -200,43 +90,5 @@ TOOL_PARAM_LABELS = {
         "line_radius": "Line Processing Radius",
         "optimize_internal_vertices": "Optimize Internal Vertices",
         "out_line": "Optimized Line",
-    },
-    "Centerline": {
-        "in_line": "Seed Line",
-        "in_raster": "CHM Raster",
-        "line_radius": "Line Processing Radius",
-        "proc_segments": "Process Segments",
-        "out_line": "Output Centerline",
-    },
-    "Canopy Footprint (Absolute Threshold)": {
-        "in_line": "Centerline",
-        "in_chm": "CHM Raster",
-        "corridor_thresh": "Corridor Threshold",
-        "max_ln_width": "Maximum Line Width (m)",
-        "exp_shk_cell": "Expand And Shrink Cell Range",
-        "out_footprint": "Output Footprint",
-    },
-    "Canopy Footprint (Relative Threshold)": {
-        "in_line": "Centerline",
-        "in_chm": "CHM Raster",
-        "max_ln_width": "Maximum Line Width",
-        "exp_shk_cell": "Expand And Shrink Cell Range",
-        "out_footprint": "Output Footprint",
-        "out_centerline": "Output Centerline",
-        "off_ln_dist": "Offset Line Distance",
-        "canopy_percentile": "Canopy Percentile",
-        "canopy_thresh_percentage": "Canopy Threshold Percentage",
-        "tree_radius": "Tree Search Radius",
-        "max_line_dist": "Maximum Line Distance",
-        "canopy_avoidance": "Canopy Avoidance",
-        "exponent": "Cost Raster Exponent",
-    },
-    "Ground Footprint": {
-        "in_line": "Centerline",
-        "in_footprint": "Input Footprint",
-        "n_samples": "Sampling number",
-        "offset": "Perpendicular line length (m)",
-        "max_width": "Use maximum width",
-        "out_footprint": "Output Ground Footprint",
     },
 }

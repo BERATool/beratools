@@ -39,8 +39,9 @@ from beratools.modules.mapping.algo_check_seed_line import (
 )
 from beratools.utility.tool_args import CallMode, to_bool
 
-LOGGER_NAME="check_seed_line"
+LOGGER_NAME = "check_seed_line"
 logger = logging.getLogger(LOGGER_NAME)
+
 
 @dataclass
 class SeedLineQCConfig:
@@ -202,14 +203,14 @@ def _convert_slc_meter_params_to_native_units(lines_gdf, search_distance_m, line
 
 def check_seed_line(
     in_line,
-    in_raster,
     out_line,
+    in_raster="",
     chm_footprint_shrink=15.0,
     clip_to_chm_footprint=True,
     remove_short_lines=False,
     minimum_line_length=5.0,
     preclean_vertices=True,
-    preclean_close_distance=None,
+    preclean_close_distance=0.0,
     preclean_angle_tolerance=10.0,
     snap_close_endpoints=False,
     snap_tolerance=5.0,
@@ -245,7 +246,7 @@ def check_seed_line(
         minimum_line_length=float(minimum_line_length),
         preclean_vertices=to_bool(preclean_vertices),
         preclean_close_distance=None
-        if preclean_close_distance in (None, "", "none")
+        if preclean_close_distance in (None, "", "none") or float(preclean_close_distance) == 0.0
         else float(preclean_close_distance),
         preclean_angle_tolerance=float(preclean_angle_tolerance),
         snap_close_endpoints=to_bool(snap_close_endpoints),
@@ -611,10 +612,7 @@ def check_seed_line(
             angle_tol_deg=config.preclean_angle_tolerance,
         )
         gdf.geometry = gdf.geometry.apply(
-            lambda g: _trim_short_terminal_segments(
-                g,
-                min_segment_length=config.minimum_line_length
-            )
+            lambda g: _trim_short_terminal_segments(g, min_segment_length=config.minimum_line_length)
         )
         gdf = gdf.reset_index(drop=True)
 

@@ -294,11 +294,27 @@ lidar_index <- function(in_las_folder, max_workers, overwrite = FALSE)
 }
 
 #########################################################################################
+# Stop before a run when out_folder holds outputs of an earlier run in the other format: names is
+# the pattern of the tool's output names without extension, and laz the format this run writes. A
+# folder of a.las from one run and a.laz from another is read whole by the next tool, which then
+# reads every point twice; nor would skip_existing see the other format's tiles as done.
+check_output_format <- function(out_folder, names, laz) {
+    other <- if (isTRUE(laz)) "las" else "laz"
+    found <- list.files(out_folder, pattern = paste0(names, "\\.", other, "$"), ignore.case = TRUE)
+    if (length(found)) {
+        stop(out_folder, " already holds ", length(found), " .", other, " output(s) of an earlier run, such as ",
+             found[1], ", and this run writes .", if (isTRUE(laz)) "laz" else "las",
+             ": the next tool would read both, every point twice. Write to another folder, remove those files, ",
+             "or set laz to ", if (isTRUE(laz)) "false" else "true", " to write .", other, " as before.", call. = FALSE)
+    }
+    invisible(NULL)
+}
+
 # Split the LiDAR files of a folder into tiles, written to out_folder as <x>_<y>.laz (or .las), named
 # by their lower-left corner, with the plan of tile sizes in tiles.csv (see apply_tiling). Tiles are
 # sized as the processing tools size them, so that a tool processing them by file later, with a
 # buffer of `buffer` m read from the neighbouring tiles, fits in the free memory: by the data's
-# density from 500 m down to 100 m, or tile_size m when it is above 0. The points are copied as
+# density from 500 m down to 25 m, or tile_size m when it is above 0. The points are copied as
 # they are, noise included, and streamed from file to file, so a worker needs little memory and up
 # to max_workers are used. The tiles' .lax spatial indexes are built at the end.
 lidar_tile <- function(in_las_folder, out_folder, buffer, tile_size, laz, max_workers, free_mem,
@@ -310,12 +326,13 @@ lidar_tile <- function(in_las_folder, out_folder, buffer, tile_size, laz, max_wo
     if (normalizePath(in_las_folder, mustWork = FALSE) == normalizePath(out_folder, mustWork = FALSE)) {
         stop("The output folder must differ from the input folder, or the tiles would be read as input next time.")
     }
+    check_output_format(out_folder, "^-?[0-9.]+_-?[0-9.]+", laz)
     ctg <- read_catalog(in_las_folder)
     cat(sprintf("R_PROGRESS:%d\n", 10))
     flush.console()
     ctg <- apply_tiling(ctg, "tiling", max_workers, free_mem, paste0(out_folder, "/{*}"), buffer = buffer,
                         skip_existing = skip_existing, tile_size = if (tile_size > 0) tile_size else NULL,
-                        fit_warning = FALSE)
+                        fit_warning = FALSE, sizing_only = TRUE)
     # Cutting streams the points, so a tile of any size can be cut; only a tool processing the
     # tiles later needs each one to fit
     if (isFALSE(ctg@chunk_options$fits)) {
@@ -342,11 +359,22 @@ lidar_tile <- function(in_las_folder, out_folder, buffer, tile_size, laz, max_wo
     opt_progress(ctg) <- TRUE
     cat(sprintf("R_PROGRESS:%d\n", 20))
     flush.console()
+    tile_files <- function() list.files(out_folder, pattern = paste0("^-?[0-9.]+_-?[0-9.]+\\", ext, "$"), full.names = TRUE)
+    before <- file.mtime(tile_files())
+    names(before) <- tile_files()
     catalog_run(ctg, function(ctg) catalog_retile(ctg))
 
     cat(sprintf("R_PROGRESS:%d\n", 90))
     flush.console()
-    tiles <- list.files(out_folder, pattern = paste0("^-?[0-9.]+_-?[0-9.]+\\", ext, "$"), full.names = TRUE)
+    tiles <- tile_files()
+    # lidR writes no file for a chunk without points, as where the data doesn't fill its extent:
+    # "Cutting 204 tile(s)" and then 100 in the folder looked like lost tiles, though every point
+    # was in them
+    written <- sum(is.na(before[tiles]) | file.mtime(tiles) > before[tiles])
+    if (left > written) {
+        print(paste0("Wrote ", written, " tile(s); the other ", left - written,
+                     " of the ", left, " held no points, so no file was written for them."))
+    }
     print(paste0(out_folder, " has ", length(tiles), " tile(s); building the spatial indexes they lack..."))
     ensure_lax(tiles, max_workers)
     cat(sprintf("R_PROGRESS:%d\n", 99))
@@ -961,8 +989,11 @@ point_count_grid <- function(files, cell) {
 }
 
 # Tile sizes (m) of a tiled run, largest first. Each divides the 500 m blocks the data is split
-# into, so each block can have its own size: the largest whose densest tile fits in memory.
-TILE_SIZES <- c(500, 250, 125, 100)
+# into, so each block can have its own size: the largest whose densest tile fits in memory. 50 and
+# 25 m are for very dense data, such as M350 drone scans, whose densest 100 m tiles with a 20 m
+# buffer didn't fit in 11.6 GB for ground classification; they read far more buffer (see
+# lidar_density_tiling.md), so the planner takes them only where nothing larger fits.
+TILE_SIZES <- c(500, 250, 125, 100, 50, 25)
 TILE_BLOCK <- 500
 
 # A tile is left out where it overlaps every file's extent by EDGE_TOLERANCE m or less: a file
@@ -1224,7 +1255,7 @@ largest_chunk <- function(pts, need, workers) {
 # Workers and tiles for a catalog. tiling is as in apply_tiling: "auto" processes by file when
 # every file fits in a worker's share of the free memory and there are at least as many files as
 # workers. Otherwise the point counts of the files are read from their spatial indexes (see
-# plan_blocks), so each 500 m block gets the largest tile size, from 500 m down to 100 m, whose
+# plan_blocks), so each 500 m block gets the largest tile size, from 500 m down to 25 m, whose
 # densest tile fits, and the data is tiled unless processing by file, with the files too large for
 # the run's workers in later rounds with fewer (see worker_level), is estimated to take about as
 # long (see BY_FILE_COST_RATIO). Without the indexes, or with size (m) given, one size is used
@@ -1294,7 +1325,10 @@ plan_tiling <- function(ctg, tiling, max_workers, free_mem, buffer, cell = 50, s
     p <- plan_blocks(g, max_workers, free_mem, buffer, blocks, bytes_per_point, done)
     if (tiling == "auto") {
         f <- by_file(file_pts)
-        # by file only when its files fit, or when tiling doesn't make the data fit either
+        # by file whenever its files fit and the tiles don't, however much faster the tiles are
+        # estimated to be: a tile too large runs out of memory. Otherwise by file when tiling isn't
+        # much faster, unless only the tiles fit.
+        if (f$fits && !p$fits) return(f)
         if ((f$fits || !p$fits) && f$cost <= BY_FILE_COST_RATIO * p$cost) return(f)
     }
     done_plan(p)
@@ -1497,10 +1531,11 @@ start_workers <- function(workers, max_workers, threads = worker_threads(workers
 # for each tool (see BYTES_PER_POINT and the figures after it); a new tool should measure its own.
 # Whether the densest tile fits a
 # worker is kept in ctg@chunk_options$fits; fit_warning = FALSE leaves warning about it to the
-# caller.
+# caller. sizing_only = TRUE only sizes the tiles for a tool that processes them later, as Tile
+# LiDAR Data does: no workers are started, as the caller starts its own to cut the tiles.
 apply_tiling <- function(ctg, tiling, max_workers, free_mem, out_template, buffer = opt_chunk_buffer(ctg),
                          skip_existing = FALSE, tile_size = NULL, fit_warning = TRUE,
-                         bytes_per_point = BYTES_PER_POINT) {
+                         bytes_per_point = BYTES_PER_POINT, sizing_only = FALSE) {
     if (!tiling %in% c("auto", "by_file", "tiling")) stop("Unknown tiling option: ", tiling)
     ensure_lax(ctg@data$filename)
     # a tool's memory per point that depends on its data (see tin_bytes_per_point), read now that
@@ -1555,11 +1590,20 @@ apply_tiling <- function(ctg, tiling, max_workers, free_mem, out_template, buffe
             p <- tiled
         }
     }
-    threads <- start_workers(p$workers, max_workers,
-                             threads = worker_threads_for(p$workers, max_workers, free_mem, p$largest, bytes_per_point))
-    print(paste0("Using ", p$workers, " of up to ", max_workers, " worker(s), with ", threads,
-                 " thread(s) each: ", round(free_mem / 1e9, 1), " GB free memory allows about ",
-                 round(max(p$budget, 0) / 1e6, 1), " million points per worker."))
+    if (sizing_only) {
+        # Tile LiDAR Data printed "Using 1 of up to 2 worker(s)" here and then "Cutting ... with 2
+        # worker(s)": the tiles are sized for the workers of a tool that processes them later
+        threads <- 1L
+        print(paste0("Sizing the tiles for a tool that processes them with ", p$workers, " of up to ",
+                     max_workers, " worker(s): ", round(free_mem / 1e9, 1), " GB free memory allows about ",
+                     round(max(p$budget, 0) / 1e6, 1), " million points per worker."))
+    } else {
+        threads <- start_workers(p$workers, max_workers,
+                                 threads = worker_threads_for(p$workers, max_workers, free_mem, p$largest, bytes_per_point))
+        print(paste0("Using ", p$workers, " of up to ", max_workers, " worker(s), with ", threads,
+                     " thread(s) each: ", round(free_mem / 1e9, 1), " GB free memory allows about ",
+                     round(max(p$budget, 0) / 1e6, 1), " million points per worker."))
+    }
     # The run's workers, for select_tiles to split it into rounds and catalog_run to start them
     ctg@chunk_options$workers <- p$workers
     ctg@chunk_options$max_workers <- max_workers
@@ -1592,13 +1636,14 @@ apply_tiling <- function(ctg, tiling, max_workers, free_mem, out_template, buffe
         return(ctg)
     }
     if (!is.null(p$tiles)) ctg@chunk_options$tile_need <- p$tiles
+    for_workers <- if (sizing_only) "" else paste0(" for ", p$workers, " worker(s)")
     if (is.null(p$blocks)) {
-        print(paste0("Tiling the LiDAR data into ", p$chunk_size, " m chunks for ", p$workers, " worker(s)..."))
+        print(paste0("Tiling the LiDAR data into ", p$chunk_size, " m chunks", for_workers, "..."))
     } else {
         utils::write.csv(p$blocks, plan_file, row.names = FALSE)
         n <- table(factor(p$blocks$size, levels = TILE_SIZES))
         n <- n[n > 0]
-        print(paste0("Tiling the LiDAR data by its density for ", p$workers, " worker(s), in 500 m blocks of ",
+        print(paste0("Tiling the LiDAR data by its density", for_workers, ", in 500 m blocks of ",
                      paste0(names(n), " m tiles (", n, " block(s))", collapse = ", "), "..."))
         ctg@chunk_options$blocks <- p$blocks
     }
@@ -1860,6 +1905,7 @@ chunk_need <- function(ctg, chunks, size) {
 # run, prints "R_TILES:<tiles done before it>:<tiles in all runs>", so the GUI counts the tiles of
 # all runs. Returns the last run's results, unmerged (a list), or NULL when no tile is left to process.
 catalog_run <- function(ctg, FUN) {
+    tile_run$warned <- character(0)
     runs <- ctg@chunk_options$runs
     opt_merge(ctg) <- FALSE
     if (is.null(runs)) return(stop_on_tile_error(FUN(ctg)))
@@ -1960,9 +2006,14 @@ normalize_tiles <- function(ctg, algorithm) {
         las <- readLAS(chunk)
         if (is.empty(las)) return(NULL)
         ground <- las$Classification %in% c(2L, 9L)
+        # named by its output file, as report_left_out_tiles lists it; the count is of the tile's
+        # own points, the ones missing from the output, not of its buffer's
         left_out <- function(why) {
-            warning("Left out ", chunk_files(chunk), ": its heights can't be normalized from its ", sum(ground),
-                    " ground point(s) of ", npoints(las), " (", why, ").", call. = FALSE)
+            tile <- if (length(chunk@save) && nzchar(chunk@save)) basename(chunk@save) else chunk_files(chunk)
+            own <- sum(las$buffer == lidR:::LIDRNOBUFFER)
+            warning("Left out tile ", tile, " (read from ", chunk_files(chunk), "): its ", own,
+                    " point(s) can't be normalized from the ", sum(ground), " ground point(s) within its ",
+                    chunk@buffer, " m buffer (", why, ").", call. = FALSE)
             NULL
         }
         if (sum(ground) < 3 || !spans_area(las$X[ground], las$Y[ground])) return(left_out("they don't span an area"))
@@ -2068,6 +2119,26 @@ warning_lines <- function(warned) {
     }, character(1), USE.NAMES = FALSE)
 }
 
+# The tiles' warnings of the last catalog_run, over all its rounds, for a tool to sum up after it
+tile_run <- new.env()
+tile_run$warned <- character(0)
+
+# After Normalize, sum up the tiles normalize_tiles left out: their warnings come at the end of each
+# round, and one round's can scroll away among the next rounds' progress, after which the run ended
+# with only "Normalize lidar data...Done". A tile with no ground within its buffer, under a building,
+# dense canopy or water wider than the buffer, is the usual case, and a larger buffer fixes it.
+report_left_out_tiles <- function(buffer) {
+    left <- unique(grep("^Left out tile ", tile_run$warned, value = TRUE))
+    if (!length(left)) return(invisible(NULL))
+    tiles <- sub("^Left out tile (.+?) \\(read from .*", "\\1", left)
+    pts <- suppressWarnings(as.numeric(sub(".*\\): its ([0-9]+) point\\(s\\) can't.*", "\\1", left)))
+    print(paste0("Warning! ", length(left), " tile(s) were left out, so ", format(sum(pts, na.rm = TRUE), big.mark = ","),
+                 " point(s) are missing from the output: ", paste(tiles, collapse = ", "),
+                 ". A tile with too few ground points within the ", buffer, " m buffer needs a larger buffer, ",
+                 "which also needs more memory."))
+    invisible(NULL)
+}
+
 # Evaluate a lidR catalog call such as classify_ground(ctg, ...) and stop with the error of a tile
 # that failed. lidR stops at the first tile that fails (opt_stop_early), but unless it is the first
 # tile it only reports the error as a message and returns the tiles done so far, so a run that
@@ -2082,7 +2153,10 @@ stop_on_tile_error <- function(expr, done = 0, total = NULL) {
     tile <- NULL
     error <- character(0)
     warned <- character(0)
-    on.exit(for (line in warning_lines(warned)) print(line))
+    on.exit({
+        tile_run$warned <- c(tile_run$warned, warned)
+        for (line in warning_lines(warned)) print(line)
+    })
     worker_lost <- function(e) {
         inherits(e, "FutureError") ||
             grepl("invalid connection|error (reading from|writing to) connection|ignoring SIGPIPE",
@@ -2127,23 +2201,27 @@ csf_output_suffix <- function(class_threshold, cloth_resolution, rigidness) {
 }
 
 # tiling: see apply_tiling
-classify_gnd_csf <- function(in_las_folder, out_folder, slope, class_threshold, cloth_resolution, rigidness,rprocesses,rest,free_mem,tiling = "auto", skip_existing = FALSE) {
+# laz: write LAZ instead of LAS
+classify_gnd_csf <- function(in_las_folder, out_folder, slope, class_threshold, cloth_resolution, rigidness,rprocesses,rest,free_mem,tiling = "auto", skip_existing = FALSE,
+                             laz = FALSE) {
     library(lidR)
     library(future)
     library(RCSF)
 
     print("loading LiDAR Data")
     on.exit(reset_plan(), add = TRUE)
+    suffix <- csf_output_suffix(class_threshold, cloth_resolution, rigidness)
+    check_output_format(out_folder, suffix, laz)
 
     ctg <- read_catalog(in_las_folder, filter = '-drop_class 7 -drop_overlap')
     cat(sprintf("R_PROGRESS:%d\n",round(0.2 * 100)))
     flush.console()
 
-    ctg <- apply_tiling(ctg, tiling, rprocesses, free_mem,
-                        paste0(out_folder, "/{*}", csf_output_suffix(class_threshold, cloth_resolution, rigidness)),
+    ctg <- apply_tiling(ctg, tiling, rprocesses, free_mem, paste0(out_folder, "/{*}", suffix),
                         buffer = 20, skip_existing = skip_existing)
-    opt_laz_compression(ctg) <- FALSE
-    ctg <- select_tiles(ctg, skip_existing, function(save) paste0(save, ".las"))
+    opt_laz_compression(ctg) <- isTRUE(laz)
+    ext <- if (isTRUE(laz)) ".laz" else ".las"
+    ctg <- select_tiles(ctg, skip_existing, function(save) paste0(save, ext))
     gnd_csf <- csf(slope, class_threshold = class_threshold, cloth_resolution = cloth_resolution, rigidness = rigidness, iterations = 500, time_step = 0.65)
     print("Classify ground start....")
     cat(sprintf("R_PROGRESS:%d\n",round(0.5 * 100)))
@@ -3002,7 +3080,8 @@ dtw_map <- function(dtm_path, water_path, mask_path, mask_layer, grid_size, nmax
 }
 ###############################################################################################################
 # tiling: see apply_tiling
-normalized_lidar_knnidw <- function(in_las_folder, out_folder, rprocesses, free_mem, tiling = "auto", skip_existing = FALSE) {
+normalized_lidar_knnidw <- function(in_las_folder, out_folder, rprocesses, free_mem, tiling = "auto", skip_existing = FALSE,
+                                    buffer = 30, laz = FALSE) {
 
     library(lidR)
     library(future)
@@ -3010,16 +3089,21 @@ normalized_lidar_knnidw <- function(in_las_folder, out_folder, rprocesses, free_
     on.exit(reset_plan(), add = TRUE)
 
     #read Las file and drop any noise from the point cloud
+    check_output_format(out_folder, "^n_.+", laz)
     ctg <- read_catalog(in_las_folder, filter = '-drop_class 7')
     cat(sprintf("R_PROGRESS:%d\n",20))
     flush.console()
-    ctg <- apply_tiling(ctg, tiling, rprocesses, free_mem, paste0(out_folder, "/n_{*}"), skip_existing = skip_existing)
-    ctg <- select_tiles(ctg, skip_existing, function(save) paste0(save, ".las"))
+    ctg <- apply_tiling(ctg, tiling, rprocesses, free_mem, paste0(out_folder, "/n_{*}"), buffer = buffer,
+                        skip_existing = skip_existing)
+    opt_laz_compression(ctg) <- isTRUE(laz)
+    ext <- if (isTRUE(laz)) ".laz" else ".las"
+    ctg <- select_tiles(ctg, skip_existing, function(save) paste0(save, ext))
     print("Normalize lidar data...")
     opt_progress(ctg) <- TRUE
     cat(sprintf("R_PROGRESS:%d\n",50))
     flush.console()
     n_las <- catalog_run(ctg, function(ctg) normalize_tiles(ctg, knnidw()))
+    report_left_out_tiles(buffer)
     cat(sprintf("R_PROGRESS:%d\n",round(0.99 * 100)))
     flush.console()
     print("Normalize lidar data...Done")
@@ -3029,7 +3113,8 @@ normalized_lidar_knnidw <- function(in_las_folder, out_folder, rprocesses, free_
 
 ##########################################################################
 # tiling: see apply_tiling
-normalized_lidar_tin <- function(in_las_folder, out_folder, rprocesses, free_mem, tiling = "auto", skip_existing = FALSE) {
+normalized_lidar_tin <- function(in_las_folder, out_folder, rprocesses, free_mem, tiling = "auto", skip_existing = FALSE,
+                                 buffer = 30, laz = FALSE) {
 
     library(lidR)
     library(future)
@@ -3037,17 +3122,22 @@ normalized_lidar_tin <- function(in_las_folder, out_folder, rprocesses, free_mem
     on.exit(reset_plan(), add = TRUE)
 
     #read Las file and drop any noise from the point cloud
+    check_output_format(out_folder, "^n_.+", laz)
     ctg <- read_catalog(in_las_folder, filter = '-drop_class 7')
     cat(sprintf("R_PROGRESS:%d\n",round(0.2 * 100)))
     flush.console()
-    ctg <- apply_tiling(ctg, tiling, rprocesses, free_mem, paste0(out_folder, "/n_{*}"), skip_existing = skip_existing,
+    ctg <- apply_tiling(ctg, tiling, rprocesses, free_mem, paste0(out_folder, "/n_{*}"), buffer = buffer,
+                        skip_existing = skip_existing,
                         bytes_per_point = function(ctg) tin_bytes_per_point(ctg))
-    ctg <- select_tiles(ctg, skip_existing, function(save) paste0(save, ".las"))
+    opt_laz_compression(ctg) <- isTRUE(laz)
+    ext <- if (isTRUE(laz)) ".laz" else ".las"
+    ctg <- select_tiles(ctg, skip_existing, function(save) paste0(save, ext))
     print("Normalize lidar data...")
     opt_progress(ctg) <- TRUE
     cat(sprintf("R_PROGRESS:%d\n",round(0.5 * 100)))
     flush.console()
     n_las <- catalog_run(ctg, function(ctg) normalize_tiles(ctg, tin()))
+    report_left_out_tiles(buffer)
     # reset R multisession back to default
     cat(sprintf("R_PROGRESS:%d\n",round(0.99 * 100)))
     flush.console()
@@ -3057,7 +3147,8 @@ normalized_lidar_tin <- function(in_las_folder, out_folder, rprocesses, free_mem
 
 ##########################################################################
 # tiling: see apply_tiling
-normalized_lidar_kriging <- function(in_las_folder, out_folder, rprocesses, free_mem, tiling = "auto", skip_existing = FALSE) {
+normalized_lidar_kriging <- function(in_las_folder, out_folder, rprocesses, free_mem, tiling = "auto", skip_existing = FALSE,
+                                     buffer = 30, laz = FALSE) {
 
     library(lidR)
     library(future)
@@ -3066,14 +3157,19 @@ normalized_lidar_kriging <- function(in_las_folder, out_folder, rprocesses, free
     cat(sprintf("R_PROGRESS:%d\n",round(0.2 * 100)))
     flush.console()
     #read Las file and drop any noise from the point cloud
+    check_output_format(out_folder, "^n_.+", laz)
     ctg <- read_catalog(in_las_folder, filter = '-drop_class 7')
     cat(sprintf("R_PROGRESS:%d\n",round(0.5 * 100)))
     flush.console()
-    ctg <- apply_tiling(ctg, tiling, rprocesses, free_mem, paste0(out_folder, "/n_{*}"), skip_existing = skip_existing)
-    ctg <- select_tiles(ctg, skip_existing, function(save) paste0(save, ".las"))
+    ctg <- apply_tiling(ctg, tiling, rprocesses, free_mem, paste0(out_folder, "/n_{*}"), buffer = buffer,
+                        skip_existing = skip_existing)
+    opt_laz_compression(ctg) <- isTRUE(laz)
+    ext <- if (isTRUE(laz)) ".laz" else ".las"
+    ctg <- select_tiles(ctg, skip_existing, function(save) paste0(save, ext))
     print("Normalize lidar data...")
     opt_progress(ctg) <- TRUE
     n_las <- catalog_run(ctg, function(ctg) normalize_tiles(ctg, kriging()))
+    report_left_out_tiles(buffer)
     cat(sprintf("R_PROGRESS:%d\n",round(0.99 * 100)))
     flush.console()
     print("Normalize lidar data...Done")

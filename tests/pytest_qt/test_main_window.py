@@ -659,6 +659,25 @@ class TestProcessSignals:
         assert main_window.text_edit.toPlainText().strip().startswith("Memory limit")
         assert "ETA" not in main_window.text_edit.toPlainText()
 
+    def test_broken_rlas_bar_while_retiling_is_dropped(self, main_window):
+        main_window.clear_log_messages()
+        main_window.progress_bar.setValue(0)
+        main_window._progress_stage_start = None
+        main_window._tiles_done = None
+        main_window.progress_label.setText("Tiling")
+
+        main_window.custom_callback("R_PROGRESS:50\r\n")
+        # rlas's reader bar as lidR retiles: its point count is 0, so the percentage is NaN as an int
+        broken = "[" + " " * 50 + "] -2147483648% ETA: -2147483648s   "
+        main_window.custom_callback(broken + "\n")
+        main_window.custom_callback("\r" + broken + "\r")
+        main_window.custom_callback("[" + "=" * 50 + "] 1234% ETA: 0s\r")
+
+        assert "2147483648" not in main_window.text_edit.toPlainText()
+        assert "ETA" not in main_window.text_edit.toPlainText()
+        assert main_window.progress_bar.value() == 50
+        assert main_window.progress_label.text() == "Tiling"
+
     def test_lidr_chunk_lines_set_progress_and_label(self, main_window):
         main_window.clear_log_messages()
         main_window.progress_bar.setValue(0)

@@ -1,7 +1,7 @@
 {
   "$schema": "../../gui/assets/module.schema.json",
   "module": "mapping",
-  "version": "0.7.3",
+  "version": "0.7.4",
   "requires_frame": ">=0.7",
   "category": "Mapping",
   "description": "Tools used to map centerlines and footprint polygons of linear disturbances in forests using a Canopy Height Model (CHM) as reference.",
@@ -196,10 +196,10 @@
         {
           "variable": "preclean_close_distance",
           "label": "Preclean close distance (m)",
-          "description": "Distance threshold for remove vertices too close to endpoint.",
+          "description": "Vertices closer than this to a line end are removed. 0 means automatic: worked out from the raster (2 to 30 m).",
           "type": "number",
           "subtype": "float",
-          "default": 2.0,
+          "default": 0.0,
           "output": false,
           "optional": true,
           "unit": "m",

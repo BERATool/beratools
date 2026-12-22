@@ -29,6 +29,7 @@ from conftest import (
     set_numeric,
     set_option_combo,
     set_slider,
+    show_advanced_options,
 )
 
 pytestmark = pytest.mark.gui
@@ -172,17 +173,9 @@ class TestSlider:
 
 
 # ---------------------------------------------------------------------------
-# Per-tool form filling tests
+# Whole-form smoke test: one form filled in the real window. Each tool's
+# form is checked in tests/pytest_qt/test_tool_forms.py.
 # ---------------------------------------------------------------------------
-
-
-class TestCheckSeedLines:
-    """Test form filling for Check Seed Lines tool."""
-
-    def test_fill_form(self, bera_app, test_data):
-        params = test_data["Check Seed Lines"]
-        fill_tool_form(bera_app, "Check Seed Lines", params)
-        time.sleep(0.3)
 
 
 class TestVertexOptimization:
@@ -191,42 +184,6 @@ class TestVertexOptimization:
     def test_fill_form(self, bera_app, test_data):
         params = test_data["Vertex Optimization"]
         fill_tool_form(bera_app, "Vertex Optimization", params)
-        time.sleep(0.3)
-
-
-class TestCenterline:
-    """Test form filling for Centerline tool."""
-
-    def test_fill_form(self, bera_app, test_data):
-        params = test_data["Centerline"]
-        fill_tool_form(bera_app, "Centerline", params)
-        time.sleep(0.3)
-
-
-class TestCanopyFootprintAbsolute:
-    """Test form filling for Canopy Footprint (Absolute Threshold) tool."""
-
-    def test_fill_form(self, bera_app, test_data):
-        params = test_data["Canopy Footprint (Absolute Threshold)"]
-        fill_tool_form(bera_app, "Canopy Footprint (Absolute Threshold)", params)
-        time.sleep(0.3)
-
-
-class TestCanopyFootprintRelative:
-    """Test form filling for Canopy Footprint (Relative Threshold) tool."""
-
-    def test_fill_form(self, bera_app, test_data):
-        params = test_data["Canopy Footprint (Relative Threshold)"]
-        fill_tool_form(bera_app, "Canopy Footprint (Relative Threshold)", params)
-        time.sleep(0.3)
-
-
-class TestGroundFootprint:
-    """Test form filling for Ground Footprint tool."""
-
-    def test_fill_form(self, bera_app, test_data):
-        params = test_data["Ground Footprint"]
-        fill_tool_form(bera_app, "Ground Footprint", params)
         time.sleep(0.3)
 
 
@@ -281,8 +238,7 @@ class TestNumericInput:
     def test_set_int_value(self, bera_app):
         select_tool(bera_app, "Vertex Optimization")
         time.sleep(0.5)
-        bera_app.child_window(title_re=".*Advanced Options.*", control_type="Button").click_input()
-        time.sleep(0.3)
+        show_advanced_options(bera_app)
         set_numeric(bera_app, 20, param_label="Line Processing Radius")
 
 
@@ -313,10 +269,9 @@ class TestOptionsInput:
     def test_select_canopy_percentile(self, bera_app):
         select_tool(bera_app, "Canopy Footprint (Relative Threshold)")
         time.sleep(0.5)
-        bera_app.child_window(title_re=".*Advanced Options.*", control_type="Button").click_input()
-        time.sleep(0.3)
+        show_advanced_options(bera_app)  # Canopy Percentile is an advanced option
         # canopy_percentile is a list type with options [50,55,...,95]
-        set_option_combo(bera_app, "90", combo_index=0)
+        set_option_combo(bera_app, "90", param_label="Canopy Percentile")
 
 
 # ---------------------------------------------------------------------------
